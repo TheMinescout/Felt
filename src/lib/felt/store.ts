@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import type { Comfort, Draft, FeelTarget, Garment, Outing, Period, Units, Warmth, Weather } from "./types";
 import { localDate } from "./units";
+import { DEFAULT_REMINDERS, type ReminderPrefs } from "./reminders";
 
 type NewGarment = {
   name: string;
@@ -16,6 +17,8 @@ type FeltStore = {
   outings: Outing[];
   lastWeather: Weather | null;
   draft: Draft;
+  reminders: ReminderPrefs;
+  setReminders: (patch: Partial<ReminderPrefs>) => void;
   setUnits: (units: Units) => void;
   setFeelTarget: (feel: FeelTarget) => void;
   setLastWeather: (weather: Weather | null) => void;
@@ -66,6 +69,8 @@ export const useFelt = create<FeltStore>()(
       outings: [],
       lastWeather: null,
       draft: emptyDraft(),
+      reminders: DEFAULT_REMINDERS,
+      setReminders: (patch) => set((s) => ({ reminders: { ...s.reminders, ...patch } })),
       setUnits: (units) => set({ units }),
       setFeelTarget: (feelTarget) => set({ feelTarget }),
       setLastWeather: (lastWeather) => set({ lastWeather }),
@@ -147,7 +152,7 @@ export const useFelt = create<FeltStore>()(
     }),
     {
       name: "felt-journal-v1",
-      version: 1,
+      version: 2,
       skipHydration: true,
       storage: createJSONStorage(storage),
       partialize: (s) => ({
@@ -157,7 +162,13 @@ export const useFelt = create<FeltStore>()(
         outings: s.outings,
         lastWeather: s.lastWeather,
         draft: s.draft,
+        reminders: s.reminders,
       }),
+      migrate: (persisted, version) => {
+        const state = persisted as Partial<FeltStore>;
+        if (version < 2) state.reminders = DEFAULT_REMINDERS;
+        return state as FeltStore;
+      },
     },
   ),
 );

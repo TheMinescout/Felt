@@ -5,6 +5,8 @@ import type { Units } from "@/lib/felt/types";
 import { Advise } from "./advise";
 import { Closet } from "./closet";
 import { Journal } from "./journal";
+import { useReminderRuntime, useResubscribeListener } from "@/lib/push/local";
+import { ReminderBell } from "./reminders";
 import { Today } from "./today";
 
 type Tab = "today" | "journal" | "closet" | "advice";
@@ -16,13 +18,35 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "advice", label: "Advice" },
 ];
 
+const isTab = (value: string | null): value is Tab =>
+  value === "today" || value === "journal" || value === "closet" || value === "advice";
+
+/** Deep links: a notification (or shortcut) opens the section it is about. */
+function tabFromUrl(): Tab | null {
+  if (typeof window === "undefined") return null;
+  const value = new URLSearchParams(window.location.search).get("tab");
+  return isTab(value) ? value : null;
+}
+
+function clearReminderParams(): void {
+  const url = new URL(window.location.href);
+  if (!url.searchParams.has("tab") && !url.searchParams.has("reminder")) return;
+  url.searchParams.delete("tab");
+  url.searchParams.delete("reminder");
+  window.history.replaceState({}, "", `${url.pathname}${url.search}${url.hash}`);
+}
+
 export function FeltApp() {
-  const [tab, setTab] = useState<Tab>("today");
+  const [tab, setTab] = useState<Tab>(() => tabFromUrl() ?? "today");
   const units = useFelt((s) => s.units);
   const setUnits = useFelt((s) => s.setUnits);
 
+  useReminderRuntime();
+  useResubscribeListener();
+
   useEffect(() => {
     void useFelt.persist.rehydrate();
+    clearReminderParams();
   }, []);
 
   return (
@@ -37,7 +61,10 @@ export function FeltApp() {
             >
               Felt
             </button>
-            <UnitsToggle units={units} onChange={setUnits} />
+            <div className="flex items-center gap-2">
+              <UnitsToggle units={units} onChange={setUnits} />
+              <ReminderBell />
+            </div>
           </div>
           <nav aria-label="Sections" className="grid grid-cols-4">
             {TABS.map((item) => {
