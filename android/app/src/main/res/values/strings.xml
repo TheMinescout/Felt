@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Felt</string>
+    <string name="title_activity_main">Felt</string>
+    <string name="package_name">app.felt.journal</string>
+    <string name="custom_url_scheme">app.felt.journal</string>
+</resources>

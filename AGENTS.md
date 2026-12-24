@@ -9,6 +9,9 @@ npm run preview     # serve the Nitro build (cron routes only exist here)
 npm run typecheck
 npm test
 npm run lint
+
+npm run android:apk   # SPA build + cap sync + assembleDebug (needs JDK 21, ANDROID_HOME)
+npm run icons:android # repaint the launcher/splash/notification images in android/
 ```
 
 `npm test` runs the TypeScript suites first, then `scripts/**/*.test.mjs`. Some
@@ -21,6 +24,32 @@ directly when you need a green signal:
 ```sh
 node --experimental-strip-types --test src/lib/push/*.test.ts src/lib/felt/*.test.ts
 ```
+
+## Android shell
+
+- The app ships as a Capacitor app too (`capacitor.config.ts`, `android/`). Same
+  source; `src/lib/native/*` is the only platform-specific code, and every branch
+  is guarded by `isNativeApp()` so the browser build is unaffected.
+- Storage: `src/lib/native/storage.ts` gives Zustand `@capacitor/preferences` in
+  the app and `localStorage` in a browser. Anything that must persist therefore
+  goes through the store, not through `localStorage` directly.
+- Reminders: `src/lib/reminders/runtime.ts` is the single entry point used by the
+  UI. Native schedules two repeating alarms with
+  `@capacitor/local-notifications`; the web path keeps Web Push and the in-tab
+  timer, which is disabled on native so nothing fires twice.
+- The APK has no server: never call a `createServerFn` (or `/api/*`) from code
+  that can run natively — there is nothing to answer. Weather is fetched straight
+  from Open-Meteo, which is why that still works offline-of-our-server.
+- Build chain: `npm run build:android` (SPA via `vite.config.native.ts`) →
+  `scripts/spa-index.mjs` (Capacitor needs `index.html`, TanStack emits
+  `_shell.html`) → `npx cap sync android` → `./gradlew assembleDebug`.
+- Icons and splash are generated, not hand-drawn: `scripts/icon-render.mjs` holds
+  the mark, `make-icons.mjs` writes `public/`, `make-android-icons.mjs` writes
+  `android/.../res/`. Touch the renderer, then re-run both.
+- `android/` is committed. The installed SDK is `platforms;android-37.0` /
+  `build-tools;37.0.0` (Capacitor 9 templates target SDK 37); `sdkmanager` calls
+  it `android-37.0`, and `android/local.properties` holds the SDK path on this
+  machine.
 
 ## Database
 

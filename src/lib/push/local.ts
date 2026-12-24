@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { reminderFor, type ReminderPrefs, type ReminderSlot } from "@/lib/felt/reminders";
+import { isNativeApp } from "@/lib/native/platform";
 import type { Outing, Units, Weather } from "@/lib/felt/types";
 import { useFelt } from "@/lib/felt/store";
 import { localDate } from "@/lib/felt/units";
@@ -93,7 +94,9 @@ export function useReminderRuntime(): void {
   const enabled = useFelt((s) => s.reminders.enabled);
 
   useEffect(() => {
-    if (!enabled) return;
+    // The installed app has the system fire these alarms; a second timer here
+    // would deliver every reminder twice.
+    if (!enabled || isNativeApp()) return;
     let cancelled = false;
 
     const tick = async () => {
@@ -140,7 +143,7 @@ function deviceTz(): string {
 /** Resubscribe after the browser rotates an endpoint (SW pushsubscriptionchange). */
 export function useResubscribeListener(): void {
   useEffect(() => {
-    if (!("serviceWorker" in navigator)) return;
+    if (isNativeApp() || !("serviceWorker" in navigator)) return;
     const onMessage = (event: MessageEvent) => {
       if (event.data?.type !== "felt:resubscribe") return;
       const state = useFelt.getState();
@@ -149,28 +152,4 @@ export function useResubscribeListener(): void {
     navigator.serviceWorker.addEventListener("message", onMessage);
     return () => navigator.serviceWorker.removeEventListener("message", onMessage);
   }, []);
-}
-
-/** Explicit user-facing notification test — proves the permission and the SW. */
-export function useTestNotification(): {
-  send: () => Promise<boolean>;
-  sent: boolean;
-  problem: string | null;
-} {
-  const [state, setState] = useState<{ sent: boolean; problem: string | null }>({
-    sent: false,
-    problem: null,
-  });
-  return {
-    ...state,
-    send: async () => {
-      const result = await showLocalNotification("Felt", {
-        body: "Reminders look like this. Twice a day, nothing more.",
-        tag: "felt-test",
-        url: "/?tab=today",
-      });
-      setState({ sent: result.ok, problem: result.ok ? null : result.reason });
-      return result.ok;
-    },
-  };
 }

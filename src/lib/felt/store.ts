@@ -1,5 +1,6 @@
 import { create } from "zustand";
-import { createJSONStorage, persist } from "zustand/middleware";
+import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
+import { appStorage } from "@/lib/native/storage";
 import type { Comfort, Draft, FeelTarget, Garment, Outing, Period, Units, Warmth, Weather } from "./types";
 import { localDate } from "./units";
 import { DEFAULT_REMINDERS, type ReminderPrefs } from "./reminders";
@@ -36,6 +37,13 @@ type FeltStore = {
   setComfort: (id: string, comfort: Comfort | null) => void;
   setNote: (id: string, note: string) => void;
   removeOuting: (id: string) => void;
+  replaceData: (data: {
+    units: Units;
+    feelTarget: FeelTarget;
+    garments: Garment[];
+    outings: Outing[];
+    reminders: ReminderPrefs;
+  }) => void;
 };
 
 const emptyDraft = (): Draft => ({
@@ -49,15 +57,16 @@ function uid(): string {
   return crypto.randomUUID();
 }
 
-const memoryStorage = {
+const serverStorage: StateStorage = {
   getItem: () => null,
   setItem: () => {},
   removeItem: () => {},
 };
 
-function storage() {
-  if (typeof window === "undefined") return memoryStorage;
-  return localStorage;
+/** Server render has no storage; the app itself keeps data on the device. */
+function storage(): StateStorage {
+  if (typeof window === "undefined") return serverStorage;
+  return appStorage;
 }
 
 export const useFelt = create<FeltStore>()(
@@ -148,6 +157,14 @@ export const useFelt = create<FeltStore>()(
         set((s) => ({
           outings: s.outings.map((o) => (o.id === id ? { ...o, note: note.slice(0, 180) } : o)),
         })),
+      replaceData: (data) =>
+        set({
+          units: data.units,
+          feelTarget: data.feelTarget,
+          garments: data.garments,
+          outings: data.outings,
+          reminders: data.reminders,
+        }),
       removeOuting: (id) => set((s) => ({ outings: s.outings.filter((o) => o.id !== id) })),
     }),
     {

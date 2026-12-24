@@ -7,3 +7,6 @@ node_modules/
 *.log
 dist/
 .data/
+
+# Android build output
+dist-native/

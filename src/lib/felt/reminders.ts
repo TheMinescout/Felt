@@ -27,6 +27,30 @@ export type ReminderMessage = {
   url: string;
 };
 
+/**
+ * The wording of a reminder, shared by every delivery path: the in-app timer,
+ * the web push cron, and the Android alarms scheduled ahead of time.
+ */
+export const REMINDER_COPY: Record<
+  ReminderSlot,
+  { title: string; body: string; tag: string; url: string; tab: "today" | "journal" }
+> = {
+  morning: {
+    title: "What are you wearing?",
+    body: "Log today's outfit while it is still fresh.",
+    tag: "felt-morning",
+    url: "/?tab=today&reminder=morning",
+    tab: "today",
+  },
+  evening: {
+    title: "How did it feel?",
+    body: "You logged today's outfit. One tap says whether it was right.",
+    tag: "felt-evening",
+    url: "/?tab=journal&reminder=evening",
+    tab: "journal",
+  },
+};
+
 /** Minutes after local midnight for an "HH:MM" string, or null if malformed. */
 export function parseClock(value: string): number | null {
   const match = /^(\d{1,2}):(\d{2})$/.exec(value.trim());
@@ -85,13 +109,7 @@ export function reminderFor(input: {
         url: "/?tab=journal&reminder=evening",
       };
     }
-    return {
-      slot: "evening",
-      title: "How did it feel?",
-      body: "You logged today's outfit. One tap says whether it was right.",
-      tag: "felt-evening",
-      url: "/?tab=journal&reminder=evening",
-    };
+    return { slot: "evening", ...REMINDER_COPY.evening };
   }
 
   const morningDue =
@@ -106,10 +124,8 @@ export function reminderFor(input: {
   if (morningDue) {
     return {
       slot: "morning",
-      title: "What are you wearing?",
-      body: withWeather("Log today's outfit while it is still fresh.", weather, units, today),
-      tag: "felt-morning",
-      url: "/?tab=today&reminder=morning",
+      ...REMINDER_COPY.morning,
+      body: withWeather(REMINDER_COPY.morning.body, weather, units, today),
     };
   }
 

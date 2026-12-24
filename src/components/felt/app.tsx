@@ -6,6 +6,8 @@ import { Advise } from "./advise";
 import { Closet } from "./closet";
 import { Journal } from "./journal";
 import { useReminderRuntime, useResubscribeListener } from "@/lib/push/local";
+import { useNativeShell } from "@/lib/native/shell";
+import { useNativeReminderReconcile } from "@/lib/reminders/runtime";
 import { ReminderBell } from "./reminders";
 import { Today } from "./today";
 
@@ -42,7 +44,9 @@ export function FeltApp() {
   const setUnits = useFelt((s) => s.setUnits);
 
   useReminderRuntime();
+  useNativeReminderReconcile();
   useResubscribeListener();
+  useNativeShell({ tab, onSelectTab: setTab, canGoBack: tab !== "today" });
 
   useEffect(() => {
     void useFelt.persist.rehydrate();

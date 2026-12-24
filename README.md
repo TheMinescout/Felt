@@ -25,9 +25,12 @@ suggestion is better.
   that day was colder than you want"). It also reports gaps when the closet has
   nothing to offer.
 
-Everything is local: closet, journal, units, and feel preference live in
-`localStorage` through a Zustand persisted store. No accounts, no server-side
-user data.
+- **Your data** — export the journal, closet and settings as one JSON file, and
+  import it back on another device or after a reinstall.
+
+Everything is local: closet, journal, units, and feel preference live in a
+Zustand persisted store — `localStorage` in a browser, the app's own
+`SharedPreferences` in the Android build. No accounts, no server-side user data.
 
 ## Reminders
 
@@ -60,6 +63,64 @@ inside a single invocation.
 
 On iOS, notifications require installing Felt to the home screen (Share → Add to
 Home Screen); the settings sheet explains this when it applies.
+
+## The Android app
+
+Felt is also a real installable app: a Capacitor shell around the same React
+code, with the journal in the app's own storage, Android alarms for reminders,
+and no server in the loop.
+
+```sh
+npm run android:apk     # builds dist-native/client, syncs, assembles the APK
+```
+
+The APK lands at `android/app/build/outputs/apk/debug/app-debug.apk`; install it
+with `adb install -r android/app/build/outputs/apk/debug/app-debug.apk` (or by
+opening the file on the phone with "install unknown apps" allowed). It needs:
+
+- JDK 21 and an Android SDK with `platforms;android-37.0` and
+  `build-tools;37.0.0`, plus `ANDROID_HOME` pointing at it.
+- Nothing else: no `DATABASE_URL`, no VAPID keys, no Vercel.
+
+What the shell adds over the web app:
+
+| Concern | Browser | Installed app |
+| --- | --- | --- |
+| Storage | `localStorage` | `@capacitor/preferences` (`src/lib/native/storage.ts`) |
+| Reminders | Web Push via a cron, or an open tab | `@capacitor/local-notifications`: two daily alarms the system fires, even with Felt closed |
+| Install prompt | "Add to Home Screen" | Home-screen icon, no browser chrome |
+| Back button | — | Android back returns to Today, then leaves |
+| Navigation from a reminder | URL parameter | notification payload, `src/lib/native/shell.ts` |
+
+Useful pieces:
+
+- `capacitor.config.ts` — app id `app.felt.journal`, dark background, `webDir`
+  `dist-native/client`.
+- `vite.config.native.ts` — client-only (SPA) build; `scripts/spa-index.mjs`
+  turns the shell document into the `index.html` Capacitor expects.
+- `scripts/make-android-icons.mjs` — launcher icon, adaptive foreground,
+  notification glyph and splash, all from the same mark as the web icons
+  (`node scripts/make-icons.mjs`). Run it after `npx cap add android`.
+- `android/` — the generated project, committed. Change the app name, icon, or
+  permissions there; `android/app/src/main/res/values/styles.xml` holds the
+  splash theme.
+
+Reminders on Android need notification permission on first enable, and the
+system may deliver them a few minutes late under Doze unless "Alarms &
+reminders" is allowed for Felt in Android settings.
+
+## Export and import
+
+Settings → Your data → **Export journal** writes `felt-YYYY-MM-DD.json` with the
+outings, the closet those outings point at, and your settings (units, feel
+preference, reminder times). In the app it is written to Documents and the share
+sheet opens, so a copy can go to Drive or mail; in a browser it downloads.
+
+**Import journal** accepts that file, or a raw `felt-journal-v1` blob copied from
+a browser's `localStorage`, so a browser journal can move into the app. The file
+is validated with Zod (`src/lib/data/backup.ts`) and the sheet says exactly how
+much is in it — "12 entries and 9 garments" — before it replaces what is on the
+device.
 
 ## Stack
 
