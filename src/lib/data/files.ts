@@ -72,7 +72,8 @@ export async function saveTextFile(filename: string, text: string): Promise<Save
   }
 }
 
-export type Picked = { ok: true; name: string; text: string } | { ok: false; reason: string } | null;
+export type Picked =
+  { ok: true; name: string; text: string } | { ok: false; reason: string } | null;
 
 /** The system file picker, through a plain file input — works in the WebView too. */
 export function pickTextFile(): Promise<Picked> {
@@ -101,18 +102,15 @@ export function pickTextFile(): Promise<Picked> {
         return;
       }
       const reader = new FileReader();
-      reader.onload = () => finish({ ok: true, name: file.name, text: String(reader.result ?? "") });
+      reader.onload = () =>
+        finish({ ok: true, name: file.name, text: String(reader.result ?? "") });
       reader.onerror = () => finish({ ok: false, reason: "That file could not be read." });
       reader.readAsText(file);
     });
 
     // Cancelling the picker fires no event in most browsers; clean up on return
     // to the page instead of leaving a detached input behind.
-    window.addEventListener(
-      "focus",
-      () => setTimeout(() => finish(null), 1_500),
-      { once: true },
-    );
+    window.addEventListener("focus", () => setTimeout(() => finish(null), 1_500), { once: true });
 
     document.body.append(input);
     input.click();

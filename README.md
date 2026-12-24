@@ -84,13 +84,13 @@ opening the file on the phone with "install unknown apps" allowed). It needs:
 
 What the shell adds over the web app:
 
-| Concern | Browser | Installed app |
-| --- | --- | --- |
-| Storage | `localStorage` | `@capacitor/preferences` (`src/lib/native/storage.ts`) |
-| Reminders | Web Push via a cron, or an open tab | `@capacitor/local-notifications`: two daily alarms the system fires, even with Felt closed |
-| Install prompt | "Add to Home Screen" | Home-screen icon, no browser chrome |
-| Back button | — | Android back returns to Today, then leaves |
-| Navigation from a reminder | URL parameter | notification payload, `src/lib/native/shell.ts` |
+| Concern                    | Browser                             | Installed app                                                                              |
+| -------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------ |
+| Storage                    | `localStorage`                      | `@capacitor/preferences` (`src/lib/native/storage.ts`)                                     |
+| Reminders                  | Web Push via a cron, or an open tab | `@capacitor/local-notifications`: two daily alarms the system fires, even with Felt closed |
+| Install prompt             | "Add to Home Screen"                | Home-screen icon, no browser chrome                                                        |
+| Back button                | —                                   | Android back returns to Today, then leaves                                                 |
+| Navigation from a reminder | URL parameter                       | notification payload, `src/lib/native/shell.ts`                                            |
 
 Useful pieces:
 

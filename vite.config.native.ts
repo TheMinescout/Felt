@@ -14,12 +14,7 @@ import { appEnvPlugin } from "./scripts/app-env-plugin.mjs";
  */
 export default defineConfig({
   resolve: { tsconfigPaths: true },
-  plugins: [
-    appEnvPlugin(),
-    tailwindcss(),
-    tanstackStart({ spa: { enabled: true } }),
-    viteReact(),
-  ],
+  plugins: [appEnvPlugin(), tailwindcss(), tanstackStart({ spa: { enabled: true } }), viteReact()],
   build: {
     outDir: "dist-native",
     // Assets are absolute (`/assets/...`): the WebView serves the bundle from

@@ -61,7 +61,7 @@ node --experimental-strip-types --test src/lib/push/*.test.ts src/lib/felt/*.tes
   subscriptions, reminders already sent) is therefore meaningless without
   `DATABASE_URL`.
 - `src/lib/db.ts` boots PGlite at import time when it is on the fallback path.
-  A Nitro route that merely needs to know *whether* a database exists should read
+  A Nitro route that merely needs to know _whether_ a database exists should read
   `process.env.DATABASE_URL` instead of importing that module — importing it in a
   built deployment starts the WASM database before the handler can decide.
 - Built output quirk: `@electric-sql/pglite` is inlined into

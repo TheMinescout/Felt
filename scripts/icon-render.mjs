@@ -101,7 +101,9 @@ export function render(size, { maskable }) {
     for (let x = 0; x < size; x += 1) {
       const px = x + 0.5;
       const py = y + 0.5;
-      const plateAlpha = maskable ? 1 : coverage(roundedRect(px, py, 0, 0, size, size, plateRadius));
+      const plateAlpha = maskable
+        ? 1
+        : coverage(roundedRect(px, py, 0, 0, size, size, plateRadius));
       const ringAlpha = maskable
         ? 0
         : coverage(Math.abs(roundedRect(px, py, 0, 0, size, size, plateRadius)) - ringWidth);
@@ -156,9 +158,7 @@ export function renderSplash(width, height) {
       const state = { r: BG[0], g: BG[1], b: BG[2], a: 1 };
       const inGlyph = x >= left && x < left + glyphSize && y >= top && y < top + glyphSize;
       if (inGlyph) {
-        const alpha = coverage(
-          glyphSdf(x + 0.5 - left, y + 0.5 - top, glyphSize, glyphSize * 0.30),
-        );
+        const alpha = coverage(glyphSdf(x + 0.5 - left, y + 0.5 - top, glyphSize, glyphSize * 0.3));
         if (alpha > 0) blend(state, FG, alpha);
       }
       const i = (y * width + x) * 4;

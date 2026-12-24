@@ -133,7 +133,10 @@ export function reminderFor(input: {
 }
 
 /** The next enabled reminder, as a wall-clock Date in the device's timezone. */
-export function nextReminderAt(now: Date, prefs: ReminderPrefs): { slot: ReminderSlot; at: Date } | null {
+export function nextReminderAt(
+  now: Date,
+  prefs: ReminderPrefs,
+): { slot: ReminderSlot; at: Date } | null {
   if (!prefs.enabled) return null;
   const candidates: { slot: ReminderSlot; at: Date }[] = [];
   for (const [slot, on, time] of [

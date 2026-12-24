@@ -29,7 +29,11 @@ export type ReminderPermission = "granted" | "denied" | "default" | "unsupported
 
 export type ReminderSetupResult =
   | { ok: true }
-  | { ok: false; state: "blocked" | "unsupported" | "needs-install" | "server-missing"; reason?: string };
+  | {
+      ok: false;
+      state: "blocked" | "unsupported" | "needs-install" | "server-missing";
+      reason?: string;
+    };
 
 export const remindersAreNative = isNativeApp();
 
@@ -58,7 +62,10 @@ export async function reminderPermission(): Promise<ReminderPermission> {
 }
 
 /** Every caller is a user gesture: browsers only show the prompt from one. */
-export async function enableReminders(prefs: ReminderPrefs, timeZone: string): Promise<ReminderSetupResult> {
+export async function enableReminders(
+  prefs: ReminderPrefs,
+  timeZone: string,
+): Promise<ReminderSetupResult> {
   if (isNativeApp()) {
     const permission = await requestNativePermission();
     if (permission === "granted") {

@@ -82,7 +82,12 @@ const outingSchema = z.object({
   garmentIds: z.array(z.string()),
   weather: weatherSchema,
   comfort: z
-    .enum(COMFORTS.map((c) => c.id) as [NonNullable<Outing["comfort"]>, ...NonNullable<Outing["comfort"]>[]])
+    .enum(
+      COMFORTS.map((c) => c.id) as [
+        NonNullable<Outing["comfort"]>,
+        ...NonNullable<Outing["comfort"]>[],
+      ],
+    )
     .nullable(),
   note: z.string(),
   createdAt: z.string(),
@@ -125,8 +130,7 @@ export function backupFilename(now: Date = new Date()): string {
 }
 
 export type ParseResult =
-  | { ok: true; backup: Backup; from: "backup" | "browser-store" }
-  | { ok: false; error: string };
+  { ok: true; backup: Backup; from: "backup" | "browser-store" } | { ok: false; error: string };
 
 /**
  * Accepts both a Felt export and a raw `felt-journal-v1` blob lifted out of a
@@ -178,7 +182,9 @@ function isBrowserStore(value: unknown): boolean {
   if (!value || typeof value !== "object") return false;
   const state = (value as { state?: unknown }).state;
   const keys = ["outings", "garments", "units"] as const;
-  return Boolean(state && typeof state === "object" && keys.some((key) => key in (state as object)));
+  return Boolean(
+    state && typeof state === "object" && keys.some((key) => key in (state as object)),
+  );
 }
 
 function browserStoreToBackup(value: unknown): unknown {

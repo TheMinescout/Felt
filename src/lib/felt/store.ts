@@ -1,7 +1,17 @@
 import { create } from "zustand";
 import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
 import { appStorage } from "@/lib/native/storage";
-import type { Comfort, Draft, FeelTarget, Garment, Outing, Period, Units, Warmth, Weather } from "./types";
+import type {
+  Comfort,
+  Draft,
+  FeelTarget,
+  Garment,
+  Outing,
+  Period,
+  Units,
+  Warmth,
+  Weather,
+} from "./types";
 import { localDate } from "./units";
 import { DEFAULT_REMINDERS, type ReminderPrefs } from "./reminders";
 
@@ -90,7 +100,9 @@ export const useFelt = create<FeltStore>()(
           return {
             draft: {
               ...s.draft,
-              garmentIds: has ? s.draft.garmentIds.filter((x) => x !== id) : [...s.draft.garmentIds, id],
+              garmentIds: has
+                ? s.draft.garmentIds.filter((x) => x !== id)
+                : [...s.draft.garmentIds, id],
             },
           };
         }),

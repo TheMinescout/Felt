@@ -168,14 +168,20 @@ describe("parseBackup", () => {
   });
 
   it("refuses an outing without weather", () => {
-    const broken = { ...buildBackup(data), data: { ...data, outings: [{ ...outing, weather: null }] } };
+    const broken = {
+      ...buildBackup(data),
+      data: { ...data, outings: [{ ...outing, weather: null }] },
+    };
     const result = parseBackup(roundTrip(broken));
     assert.equal(result.ok, false);
   });
 
   it("keeps an unrated outing unrated", () => {
     const result = parseBackup(
-      roundTrip({ ...buildBackup(data), data: { ...data, outings: [{ ...outing, comfort: null }] } }),
+      roundTrip({
+        ...buildBackup(data),
+        data: { ...data, outings: [{ ...outing, comfort: null }] },
+      }),
     );
     assert.equal(result.ok, true);
     if (!result.ok) return;

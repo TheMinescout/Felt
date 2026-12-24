@@ -2,7 +2,13 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { describeBackup, backupFilename, buildBackup, parseBackup, type Backup } from "@/lib/data/backup";
+import {
+  describeBackup,
+  backupFilename,
+  buildBackup,
+  parseBackup,
+  type Backup,
+} from "@/lib/data/backup";
 import { pickTextFile, saveTextFile } from "@/lib/data/files";
 import {
   describeReminder,
@@ -34,7 +40,12 @@ function BellIcon({ className }: { className?: string }) {
         strokeWidth="1.5"
         strokeLinejoin="round"
       />
-      <path d="M10 19a2 2 0 0 0 4 0" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+      <path
+        d="M10 19a2 2 0 0 0 4 0"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+      />
     </svg>
   );
 }
@@ -142,7 +153,9 @@ function ReminderSheet({ onClose }: { onClose: () => void }) {
   const available = remindersAvailable();
   const next = useMemo(() => {
     const at = nextReminderAt(new Date(), prefs);
-    return at ? `${at.slot === "morning" ? "Morning" : "Evening"} — ${describeReminder(at.at, new Date())}` : null;
+    return at
+      ? `${at.slot === "morning" ? "Morning" : "Evening"} — ${describeReminder(at.at, new Date())}`
+      : null;
   }, [prefs]);
 
   async function toggleMaster(on: boolean) {
@@ -165,8 +178,7 @@ function ReminderSheet({ onClose }: { onClose: () => void }) {
             ? "This browser is blocking notifications. Allow them for this site, then try again."
             : result.state === "needs-install"
               ? "On iPhone and iPad, add Felt to your Home Screen first — then notifications can be turned on."
-              : (result.reason ??
-                "Notifications are not available in this browser."),
+              : (result.reason ?? "Notifications are not available in this browser."),
         );
       }
     } finally {
@@ -234,7 +246,10 @@ function ReminderSheet({ onClose }: { onClose: () => void }) {
       </div>
 
       {problem ? (
-        <p role="alert" className="rounded-lg border border-danger/40 bg-danger/10 p-3 text-sm text-fg">
+        <p
+          role="alert"
+          className="rounded-lg border border-danger/40 bg-danger/10 p-3 text-sm text-fg"
+        >
           {problem}
         </p>
       ) : null}
@@ -285,33 +300,32 @@ function ReminderSheet({ onClose }: { onClose: () => void }) {
       <DataCard />
 
       {remindersAreNative ? null : (
-      <div className="rounded-lg border border-line bg-surface p-3">
-        <p className="text-sm font-medium">On your home screen</p>
-        {install.installed ? (
-          <p className="mt-1 text-xs text-subtle">Felt is installed on this device.</p>
-        ) : install.canPrompt ? (
-          <>
+        <div className="rounded-lg border border-line bg-surface p-3">
+          <p className="text-sm font-medium">On your home screen</p>
+          {install.installed ? (
+            <p className="mt-1 text-xs text-subtle">Felt is installed on this device.</p>
+          ) : install.canPrompt ? (
+            <>
+              <p className="mt-1 text-xs text-subtle">
+                Once installed, Felt opens full screen and can reach you when it is closed.
+              </p>
+              <Button className="mt-2" variant="secondary" onClick={() => void install.prompt()}>
+                Install Felt
+              </Button>
+            </>
+          ) : install.ios ? (
+            <ol className="mt-2 list-decimal space-y-1 pl-4 text-xs text-subtle">
+              <li>Tap Share in Safari.</li>
+              <li>Choose “Add to Home Screen”.</li>
+              <li>Open Felt from the Home Screen, then turn reminders on.</li>
+            </ol>
+          ) : (
             <p className="mt-1 text-xs text-subtle">
-              Once installed, Felt opens full screen and can reach you when it is
-              closed.
+              Use your browser’s “Install app” or “Add to Home Screen” action. Installed, Felt opens
+              without browser chrome.
             </p>
-            <Button className="mt-2" variant="secondary" onClick={() => void install.prompt()}>
-              Install Felt
-            </Button>
-          </>
-        ) : install.ios ? (
-          <ol className="mt-2 list-decimal space-y-1 pl-4 text-xs text-subtle">
-            <li>Tap Share in Safari.</li>
-            <li>Choose “Add to Home Screen”.</li>
-            <li>Open Felt from the Home Screen, then turn reminders on.</li>
-          </ol>
-        ) : (
-          <p className="mt-1 text-xs text-subtle">
-            Use your browser’s “Install app” or “Add to Home Screen” action. Installed, Felt opens
-            without browser chrome.
-          </p>
-        )}
-      </div>
+          )}
+        </div>
       )}
 
       <Button variant="ghost" className="w-full" onClick={onClose}>
@@ -411,7 +425,11 @@ function DataCard() {
       setStatus({ kind: "error", text: parsed.error });
       return;
     }
-    setPending({ name: picked.name, backup: parsed.backup, summary: describeBackup(parsed.backup) });
+    setPending({
+      name: picked.name,
+      backup: parsed.backup,
+      summary: describeBackup(parsed.backup),
+    });
   }
 
   async function confirmImport() {
