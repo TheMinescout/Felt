@@ -1,0 +1,163 @@
+import { create } from "zustand";
+import { createJSONStorage, persist } from "zustand/middleware";
+import type { Comfort, Draft, FeelTarget, Garment, Outing, Period, Units, Warmth, Weather } from "./types";
+import { localDate } from "./units";
+
+type NewGarment = {
+  name: string;
+  category: Garment["category"];
+  warmth: Warmth;
+};
+
+type FeltStore = {
+  units: Units;
+  feelTarget: FeelTarget;
+  garments: Garment[];
+  outings: Outing[];
+  lastWeather: Weather | null;
+  draft: Draft;
+  setUnits: (units: Units) => void;
+  setFeelTarget: (feel: FeelTarget) => void;
+  setLastWeather: (weather: Weather | null) => void;
+  setDraftPeriod: (period: Period) => void;
+  toggleDraftGarment: (id: string) => void;
+  setDraftGarments: (ids: string[]) => void;
+  setDraftComfort: (comfort: Comfort | null) => void;
+  setDraftNote: (note: string) => void;
+  addGarment: (input: NewGarment) => Garment | null;
+  renameGarment: (id: string, name: string) => void;
+  setGarmentWarmth: (id: string, warmth: Warmth) => void;
+  setGarmentCategory: (id: string, category: Garment["category"]) => void;
+  removeGarment: (id: string) => void;
+  addOuting: () => string | null;
+  setComfort: (id: string, comfort: Comfort | null) => void;
+  setNote: (id: string, note: string) => void;
+  removeOuting: (id: string) => void;
+};
+
+const emptyDraft = (): Draft => ({
+  period: "all-day",
+  garmentIds: [],
+  comfort: null,
+  note: "",
+});
+
+function uid(): string {
+  return crypto.randomUUID();
+}
+
+const memoryStorage = {
+  getItem: () => null,
+  setItem: () => {},
+  removeItem: () => {},
+};
+
+function storage() {
+  if (typeof window === "undefined") return memoryStorage;
+  return localStorage;
+}
+
+export const useFelt = create<FeltStore>()(
+  persist(
+    (set, get) => ({
+      units: "imperial",
+      feelTarget: "right",
+      garments: [],
+      outings: [],
+      lastWeather: null,
+      draft: emptyDraft(),
+      setUnits: (units) => set({ units }),
+      setFeelTarget: (feelTarget) => set({ feelTarget }),
+      setLastWeather: (lastWeather) => set({ lastWeather }),
+      setDraftPeriod: (period) => set((s) => ({ draft: { ...s.draft, period } })),
+      toggleDraftGarment: (id) =>
+        set((s) => {
+          const has = s.draft.garmentIds.includes(id);
+          return {
+            draft: {
+              ...s.draft,
+              garmentIds: has ? s.draft.garmentIds.filter((x) => x !== id) : [...s.draft.garmentIds, id],
+            },
+          };
+        }),
+      setDraftGarments: (garmentIds) => set((s) => ({ draft: { ...s.draft, garmentIds } })),
+      setDraftComfort: (comfort) => set((s) => ({ draft: { ...s.draft, comfort } })),
+      setDraftNote: (note) => set((s) => ({ draft: { ...s.draft, note: note.slice(0, 180) } })),
+      addGarment: (input) => {
+        const name = input.name.trim().slice(0, 40);
+        if (!name) return null;
+        const garment: Garment = {
+          id: uid(),
+          name,
+          category: input.category,
+          warmth: input.warmth,
+          createdAt: new Date().toISOString(),
+        };
+        set((s) => ({ garments: [...s.garments, garment] }));
+        return garment;
+      },
+      renameGarment: (id, name) => {
+        const next = name.trim().slice(0, 40);
+        if (!next) return;
+        set((s) => ({
+          garments: s.garments.map((g) => (g.id === id ? { ...g, name: next } : g)),
+        }));
+      },
+      setGarmentWarmth: (id, warmth) =>
+        set((s) => ({
+          garments: s.garments.map((g) => (g.id === id ? { ...g, warmth } : g)),
+        })),
+      setGarmentCategory: (id, category) =>
+        set((s) => ({
+          garments: s.garments.map((g) => (g.id === id ? { ...g, category } : g)),
+        })),
+      removeGarment: (id) =>
+        set((s) => ({
+          garments: s.garments.filter((g) => g.id !== id),
+          draft: { ...s.draft, garmentIds: s.draft.garmentIds.filter((x) => x !== id) },
+        })),
+      addOuting: () => {
+        const s = get();
+        if (!s.lastWeather || s.draft.garmentIds.length === 0) return null;
+        const outing: Outing = {
+          id: uid(),
+          date: localDate(),
+          period: s.draft.period,
+          garmentIds: [...s.draft.garmentIds],
+          weather: { ...s.lastWeather },
+          comfort: s.draft.comfort,
+          note: s.draft.note.trim(),
+          createdAt: new Date().toISOString(),
+        };
+        set({
+          outings: [outing, ...s.outings],
+          draft: { ...s.draft, garmentIds: [], comfort: null, note: "" },
+        });
+        return outing.id;
+      },
+      setComfort: (id, comfort) =>
+        set((s) => ({
+          outings: s.outings.map((o) => (o.id === id ? { ...o, comfort } : o)),
+        })),
+      setNote: (id, note) =>
+        set((s) => ({
+          outings: s.outings.map((o) => (o.id === id ? { ...o, note: note.slice(0, 180) } : o)),
+        })),
+      removeOuting: (id) => set((s) => ({ outings: s.outings.filter((o) => o.id !== id) })),
+    }),
+    {
+      name: "felt-journal-v1",
+      version: 1,
+      skipHydration: true,
+      storage: createJSONStorage(storage),
+      partialize: (s) => ({
+        units: s.units,
+        feelTarget: s.feelTarget,
+        garments: s.garments,
+        outings: s.outings,
+        lastWeather: s.lastWeather,
+        draft: s.draft,
+      }),
+    },
+  ),
+);

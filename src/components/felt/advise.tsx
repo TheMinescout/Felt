@@ -1,0 +1,133 @@
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { recommend, summarize } from "@/lib/felt/recommend";
+import { useFelt } from "@/lib/felt/store";
+import { FEELS, type FeelTarget, type Period } from "@/lib/felt/types";
+import { formatShortDay, localDate } from "@/lib/felt/units";
+import { useAir } from "./air";
+import { useClientNow, usePeriodNow } from "./now";
+import { CitySearch } from "./weather-panel";
+import { ChoiceRow, Panel, PeriodPicker } from "./ui";
+import { WeatherFacts } from "./weather-panel";
+
+const CONFIDENCE: Record<"early" | "fair" | "solid", string> = {
+  early: "Early read",
+  fair: "Fair read",
+  solid: "Solid read",
+};
+
+export function Advise() {
+  const now = useClientNow();
+  const clockPeriod = usePeriodNow();
+  const [period, setPeriod] = useState<Period | null>(null);
+  const [searching, setSearching] = useState(false);
+  const activePeriod = period ?? clockPeriod;
+  const units = useFelt((s) => s.units);
+  const feel = useFelt((s) => s.feelTarget);
+  const setFeel = useFelt((s) => s.setFeelTarget);
+  const garments = useFelt((s) => s.garments);
+  const outings = useFelt((s) => s.outings);
+  const weather = useFelt((s) => s.lastWeather);
+  const air = useAir();
+  const summary = summarize(garments, outings, units);
+  const advice = weather
+    ? recommend({ garments, outings, weather, feel, units, period: activePeriod })
+    : null;
+  const todayIso = now ? localDate(now) : null;
+  const weatherDay = weather ? localDate(new Date(weather.observedAt)) : null;
+
+  return (
+    <div className="space-y-8">
+      <div>
+        <h1 className="font-display text-2xl tracking-tight">Advice</h1>
+        <p className="text-sm text-muted">How you want to feel, then what to put on for this air.</p>
+      </div>
+
+      <ChoiceRow
+        label="How you want to feel"
+        value={feel}
+        options={FEELS.map((item) => ({ id: item.id as FeelTarget, label: item.label }))}
+        onChange={setFeel}
+      />
+
+      <PeriodPicker value={activePeriod} onChange={setPeriod} />
+
+      {weather ? (
+        <Panel className="space-y-4">
+          <WeatherFacts weather={weather} units={units} />
+          {todayIso && weatherDay && weatherDay !== todayIso ? (
+            <p className="text-sm text-muted">This reading is from {formatShortDay(weatherDay)}, not today.</p>
+          ) : null}
+          <div className="grid grid-cols-2 gap-2">
+            <Button variant="secondary" disabled={air.busy} onClick={() => void air.fromDevice()}>
+              {air.busy ? "Reading" : "Update location"}
+            </Button>
+            <Button variant="secondary" disabled={air.busy} onClick={() => setSearching((v) => !v)}>
+              Search a city
+            </Button>
+          </div>
+          {searching ? (
+            <CitySearch
+              busy={air.busy}
+              onPick={(hit) => {
+                void air.fromCity(hit).then((ok) => {
+                  if (ok) setSearching(false);
+                });
+              }}
+            />
+          ) : null}
+          {air.error ? <p className="text-sm text-danger">{air.error}</p> : null}
+        </Panel>
+      ) : (
+        <Panel className="space-y-3">
+          <h2 className="font-display text-xl tracking-tight">No air yet</h2>
+          <p className="text-sm text-muted">Use your location or search a city. You can also enter numbers on Today.</p>
+          <Button size="block" disabled={air.busy} onClick={() => void air.fromDevice()}>
+            {air.busy ? "Reading the air" : "Use my location"}
+          </Button>
+          <CitySearch
+            busy={air.busy}
+            onPick={(hit) => {
+              void air.fromCity(hit);
+            }}
+          />
+          {air.error ? <p className="text-sm text-danger">{air.error}</p> : null}
+        </Panel>
+      )}
+
+      {advice ? (
+        <Panel className="space-y-3">
+          <div className="flex items-baseline justify-between gap-3">
+            <h2 className="font-display text-xl tracking-tight">{advice.title}</h2>
+            <p className="text-xs text-muted">{CONFIDENCE[advice.confidence]}</p>
+          </div>
+          <p className="text-sm text-muted">{advice.detail}</p>
+          {advice.picks.length > 0 ? (
+            <ul className="border-t border-line">
+              {advice.picks.map((pick) => (
+                <li key={pick.id} className="flex items-baseline justify-between gap-3 border-b border-line py-3">
+                  <span className="font-medium">{pick.name}</span>
+                  <span className="text-sm text-muted">{pick.category}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {advice.gaps.map((gap) => (
+            <p key={gap} className="text-sm text-muted">
+              {gap}
+            </p>
+          ))}
+        </Panel>
+      ) : null}
+
+      <section className="space-y-3">
+        <h2 className="font-display text-xl tracking-tight">{summary.title}</h2>
+        {summary.lines.map((line) => (
+          <p key={line} className="text-sm text-muted">
+            {line}
+          </p>
+        ))}
+      </section>
+    </div>
+  );
+}
