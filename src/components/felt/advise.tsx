@@ -8,7 +8,7 @@ import { useAir } from "./air";
 import { useClientNow, usePeriodNow } from "./now";
 import { CitySearch } from "./weather-panel";
 import { ChoiceRow, Panel, PeriodPicker } from "./ui";
-import { WeatherFacts } from "./weather-panel";
+import { QuietAction, WeatherFacts } from "./weather-panel";
 
 const CONFIDENCE: Record<"early" | "fair" | "solid", string> = {
   early: "Early read",
@@ -37,97 +37,110 @@ export function Advise() {
   const weatherDay = weather ? localDate(new Date(weather.observedAt)) : null;
 
   return (
-    <div className="space-y-8">
-      <div>
-        <h1 className="font-display text-2xl tracking-tight">Advice</h1>
-        <p className="text-sm text-muted">How you want to feel, then what to put on for this air.</p>
-      </div>
+    <div className="space-y-8 lg:grid lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:items-start lg:gap-10 lg:space-y-0">
+      <div className="space-y-8">
+        <div>
+          <h1 className="font-display text-2xl tracking-tight">Advice</h1>
+          <p className="text-sm text-muted">
+            How you want to feel, then what to put on for this air.
+          </p>
+        </div>
 
-      <ChoiceRow
-        label="How you want to feel"
-        value={feel}
-        options={FEELS.map((item) => ({ id: item.id as FeelTarget, label: item.label }))}
-        onChange={setFeel}
-      />
+        <ChoiceRow
+          label="How you want to feel"
+          value={feel}
+          options={FEELS.map((item) => ({ id: item.id as FeelTarget, label: item.label }))}
+          onChange={setFeel}
+        />
 
-      <PeriodPicker value={activePeriod} onChange={setPeriod} />
+        <PeriodPicker value={activePeriod} onChange={setPeriod} />
 
-      {weather ? (
-        <Panel className="space-y-4">
-          <WeatherFacts weather={weather} units={units} />
-          {todayIso && weatherDay && weatherDay !== todayIso ? (
-            <p className="text-sm text-muted">This reading is from {formatShortDay(weatherDay)}, not today.</p>
-          ) : null}
-          <div className="grid grid-cols-2 gap-2">
-            <Button variant="secondary" disabled={air.busy} onClick={() => void air.fromDevice()}>
-              {air.busy ? "Reading" : "Update location"}
+        {weather ? (
+          <Panel className="space-y-4">
+            <WeatherFacts weather={weather} units={units} now={now} />
+            {todayIso && weatherDay && weatherDay !== todayIso ? (
+              <p className="text-sm text-muted">
+                This reading is from {formatShortDay(weatherDay)}, not today.
+              </p>
+            ) : null}
+            <div className="flex flex-wrap items-center gap-x-5 border-t border-line pt-3">
+              <QuietAction disabled={air.busy} onClick={() => void air.fromDevice()}>
+                {air.busy ? "Reading the air" : "Update location"}
+              </QuietAction>
+              <QuietAction disabled={air.busy} onClick={() => setSearching((v) => !v)}>
+                Search a city
+              </QuietAction>
+            </div>
+            {searching ? (
+              <CitySearch
+                busy={air.busy}
+                onPick={(hit) => {
+                  void air.fromCity(hit).then((ok) => {
+                    if (ok) setSearching(false);
+                  });
+                }}
+              />
+            ) : null}
+            {air.error ? <p className="text-sm text-danger">{air.error}</p> : null}
+          </Panel>
+        ) : (
+          <Panel className="space-y-3">
+            <h2 className="font-display text-xl tracking-tight">No air yet</h2>
+            <p className="text-sm text-muted">
+              Use your location or search a city. You can also enter numbers on Today.
+            </p>
+            <Button size="block" disabled={air.busy} onClick={() => void air.fromDevice()}>
+              {air.busy ? "Reading the air" : "Use my location"}
             </Button>
-            <Button variant="secondary" disabled={air.busy} onClick={() => setSearching((v) => !v)}>
-              Search a city
-            </Button>
-          </div>
-          {searching ? (
             <CitySearch
               busy={air.busy}
               onPick={(hit) => {
-                void air.fromCity(hit).then((ok) => {
-                  if (ok) setSearching(false);
-                });
+                void air.fromCity(hit);
               }}
             />
-          ) : null}
-          {air.error ? <p className="text-sm text-danger">{air.error}</p> : null}
-        </Panel>
-      ) : (
-        <Panel className="space-y-3">
-          <h2 className="font-display text-xl tracking-tight">No air yet</h2>
-          <p className="text-sm text-muted">Use your location or search a city. You can also enter numbers on Today.</p>
-          <Button size="block" disabled={air.busy} onClick={() => void air.fromDevice()}>
-            {air.busy ? "Reading the air" : "Use my location"}
-          </Button>
-          <CitySearch
-            busy={air.busy}
-            onPick={(hit) => {
-              void air.fromCity(hit);
-            }}
-          />
-          {air.error ? <p className="text-sm text-danger">{air.error}</p> : null}
-        </Panel>
-      )}
+            {air.error ? <p className="text-sm text-danger">{air.error}</p> : null}
+          </Panel>
+        )}
 
-      {advice ? (
-        <Panel className="space-y-3">
-          <div className="flex items-baseline justify-between gap-3">
-            <h2 className="font-display text-xl tracking-tight">{advice.title}</h2>
-            <p className="text-xs text-muted">{CONFIDENCE[advice.confidence]}</p>
-          </div>
-          <p className="text-sm text-muted">{advice.detail}</p>
-          {advice.picks.length > 0 ? (
-            <ul className="border-t border-line">
-              {advice.picks.map((pick) => (
-                <li key={pick.id} className="flex items-baseline justify-between gap-3 border-b border-line py-3">
-                  <span className="font-medium">{pick.name}</span>
-                  <span className="text-sm text-muted">{pick.category}</span>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          {advice.gaps.map((gap) => (
-            <p key={gap} className="text-sm text-muted">
-              {gap}
+        {advice ? (
+          <Panel className="space-y-3">
+            <div className="flex items-baseline justify-between gap-3">
+              <h2 className="font-display text-xl tracking-tight">{advice.title}</h2>
+              <p className="text-xs text-muted">{CONFIDENCE[advice.confidence]}</p>
+            </div>
+            <p className="text-sm text-muted">{advice.detail}</p>
+            {advice.picks.length > 0 ? (
+              <ul className="border-t border-line">
+                {advice.picks.map((pick) => (
+                  <li
+                    key={pick.id}
+                    className="flex items-baseline justify-between gap-3 border-b border-line py-3"
+                  >
+                    <span className="font-medium">{pick.name}</span>
+                    <span className="text-sm text-muted">{pick.category}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {advice.gaps.map((gap) => (
+              <p key={gap} className="text-sm text-muted">
+                {gap}
+              </p>
+            ))}
+          </Panel>
+        ) : null}
+      </div>
+
+      <div className="space-y-8">
+        <section className="space-y-3">
+          <h2 className="font-display text-xl tracking-tight">{summary.title}</h2>
+          {summary.lines.map((line) => (
+            <p key={line} className="text-sm text-muted">
+              {line}
             </p>
           ))}
-        </Panel>
-      ) : null}
-
-      <section className="space-y-3">
-        <h2 className="font-display text-xl tracking-tight">{summary.title}</h2>
-        {summary.lines.map((line) => (
-          <p key={line} className="text-sm text-muted">
-            {line}
-          </p>
-        ))}
-      </section>
+        </section>
+      </div>
     </div>
   );
 }

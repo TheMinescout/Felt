@@ -56,7 +56,7 @@ export function FeltApp() {
   return (
     <div className="min-h-dvh bg-bg text-fg">
       <header className="sticky top-0 z-20 border-b border-line bg-bg">
-        <div className="mx-auto max-w-xl px-4">
+        <div className="mx-auto w-full max-w-2xl px-4 lg:max-w-5xl">
           <div className="flex items-center justify-between py-3">
             <button
               type="button"
@@ -67,7 +67,7 @@ export function FeltApp() {
             </button>
             <div className="flex items-center gap-2">
               <UnitsToggle units={units} onChange={setUnits} />
-              <ReminderBell />
+              <ReminderBell onOpenJournal={() => setTab("journal")} />
             </div>
           </div>
           <nav aria-label="Sections" className="grid grid-cols-4">
@@ -91,7 +91,12 @@ export function FeltApp() {
           </nav>
         </div>
       </header>
-      <main className="mx-auto w-full max-w-xl px-4 pt-6 pb-24">
+      <main
+        className={cn(
+          "mx-auto w-full max-w-2xl px-4 pt-6 pb-24",
+          (tab === "today" || tab === "advice") && "lg:max-w-5xl",
+        )}
+      >
         <div key={tab} className="felt-rise">
           {tab === "today" ? (
             <Today onOpenCloset={() => setTab("closet")} onOpenAdvice={() => setTab("advice")} />

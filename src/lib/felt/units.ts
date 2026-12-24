@@ -1,4 +1,4 @@
-import type { Units } from "./types";
+import type { Units } from "./types.ts";
 
 export function cToF(c: number): number {
   return (c * 9) / 5 + 32;
@@ -30,10 +30,6 @@ export function hpaToInHg(hpa: number): number {
 
 export function inHgToHpa(inhg: number): number {
   return inhg / 0.029529983;
-}
-
-function inHg(value: number): number {
-  return value;
 }
 
 export function localDate(d = new Date()): string {

@@ -88,7 +88,8 @@ export type Outing = {
   date: string;
   period: Period;
   garmentIds: string[];
-  weather: Weather;
+  /** Null when it was logged before anyone read the air: the clothes still count. */
+  weather: Weather | null;
   comfort: Comfort | null;
   note: string;
   createdAt: string;

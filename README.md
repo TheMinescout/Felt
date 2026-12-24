@@ -76,7 +76,14 @@ npm run android:apk     # builds dist-native/client, syncs, assembles the APK
 
 The APK lands at `android/app/build/outputs/apk/debug/app-debug.apk`; install it
 with `adb install -r android/app/build/outputs/apk/debug/app-debug.apk` (or by
-opening the file on the phone with "install unknown apps" allowed). It needs:
+opening the file on the phone with "install unknown apps" allowed).
+
+A built copy is committed as [`apk/felt-debug.apk`](apk/felt-debug.apk) so you can
+download it and install it without a toolchain. It is a debug build: installable,
+but signed with the debug key and not for a store. Rebuild it after changing the
+app so the file matches the source.
+
+Building from source needs:
 
 - JDK 21 and an Android SDK with `platforms;android-37.0` and
   `build-tools;37.0.0`, plus `ANDROID_HOME` pointing at it.

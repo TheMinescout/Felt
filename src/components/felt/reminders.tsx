@@ -3,14 +3,6 @@ import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
-  describeBackup,
-  backupFilename,
-  buildBackup,
-  parseBackup,
-  type Backup,
-} from "@/lib/data/backup";
-import { pickTextFile, saveTextFile } from "@/lib/data/files";
-import {
   describeReminder,
   nextReminderAt,
   parseClock,
@@ -50,8 +42,8 @@ function BellIcon({ className }: { className?: string }) {
   );
 }
 
-/** Header bell: the way into reminder settings, and a quiet dot when they are off. */
-export function ReminderBell() {
+/** Header bell: the way into settings, and a quiet dot when reminders are off. */
+export function ReminderBell({ onOpenJournal }: { onOpenJournal: () => void }) {
   const [open, setOpen] = useState(false);
   const enabled = useFelt((s) => s.reminders.enabled);
   return (
@@ -71,7 +63,13 @@ export function ReminderBell() {
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-40 bg-black/70 backdrop-blur-sm" />
         <Dialog.Content className="fixed inset-x-0 bottom-0 z-50 max-h-[92dvh] overflow-y-auto rounded-t-2xl border border-line bg-bg p-5 sm:left-1/2 sm:bottom-auto sm:top-1/2 sm:max-w-md sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl">
-          <ReminderSheet onClose={() => setOpen(false)} />
+          <ReminderSheet
+            onClose={() => setOpen(false)}
+            onOpenData={() => {
+              setOpen(false);
+              onOpenJournal();
+            }}
+          />
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
@@ -136,9 +134,14 @@ function TimeField({
   );
 }
 
-function ReminderSheet({ onClose }: { onClose: () => void }) {
+function ReminderSheet({ onClose, onOpenData }: { onClose: () => void; onOpenData: () => void }) {
   const prefs = useFelt((s) => s.reminders);
   const setReminders = useFelt((s) => s.setReminders);
+  const units = useFelt((s) => s.units);
+  const setUnits = useFelt((s) => s.setUnits);
+  const outings = useFelt((s) => s.outings);
+  const garments = useFelt((s) => s.garments);
+  const counts = `${outings.length} ${outings.length === 1 ? "outing" : "outings"}, ${garments.length} ${garments.length === 1 ? "garment" : "garments"}`;
   const install = useInstallState();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -297,7 +300,44 @@ function ReminderSheet({ onClose }: { onClose: () => void }) {
         </div>
       </div>
 
-      <DataCard />
+      <div className="space-y-3 rounded-lg border border-line bg-surface p-3">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <p className="text-sm font-medium">Units</p>
+            <p className="text-xs text-subtle">Temperature, wind, rain and pressure</p>
+          </div>
+          <div className="flex rounded-md border border-line p-1" role="group" aria-label="Units">
+            {(
+              [
+                ["imperial", "°F"],
+                ["metric", "°C"],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={units === id}
+                onClick={() => setUnits(id)}
+                className={cn(
+                  "press focus-ring min-h-11 min-w-11 rounded-sm px-2 text-sm font-medium",
+                  units === id ? "bg-surface-2 text-fg" : "text-muted",
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="border-t border-line pt-3">
+          <p className="text-sm font-medium">Your data</p>
+          <p className="mt-1 text-xs text-subtle">
+            {counts}, saved on this device. Export or import it from the journal.
+          </p>
+          <Button className="mt-2" variant="secondary" onClick={onOpenData}>
+            Open the journal
+          </Button>
+        </div>
+      </div>
 
       {remindersAreNative ? null : (
         <div className="rounded-lg border border-line bg-surface p-3">
@@ -372,126 +412,6 @@ function SlotRow({
         disabled={disabled || !on}
         onChange={onTime}
       />
-    </div>
-  );
-}
-
-/**
- * Export and import: the whole journal, its closet, and the settings that shape
- * advice, as one readable JSON file. Import replaces what is on this device, so
- * it always asks first and says exactly what is in the file.
- */
-function DataCard() {
-  const garments = useFelt((s) => s.garments);
-  const outings = useFelt((s) => s.outings);
-  const replaceData = useFelt((s) => s.replaceData);
-  const [busy, setBusy] = useState(false);
-  const [pending, setPending] = useState<{ name: string; backup: Backup; summary: string } | null>(
-    null,
-  );
-  const [status, setStatus] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
-
-  async function exportAll() {
-    setBusy(true);
-    setStatus(null);
-    const state = useFelt.getState();
-    const backup = buildBackup({
-      units: state.units,
-      feelTarget: state.feelTarget,
-      garments: state.garments,
-      outings: state.outings,
-      reminders: state.reminders,
-    });
-    const result = await saveTextFile(backupFilename(), `${JSON.stringify(backup, null, 2)}\n`);
-    setBusy(false);
-    setStatus(
-      result.ok
-        ? { kind: "ok", text: `Exported to ${result.location}.` }
-        : { kind: "error", text: result.reason },
-    );
-  }
-
-  async function chooseImport() {
-    setStatus(null);
-    setPending(null);
-    const picked = await pickTextFile();
-    if (!picked) return;
-    if (!picked.ok) {
-      setStatus({ kind: "error", text: picked.reason });
-      return;
-    }
-    const parsed = parseBackup(picked.text);
-    if (!parsed.ok) {
-      setStatus({ kind: "error", text: parsed.error });
-      return;
-    }
-    setPending({
-      name: picked.name,
-      backup: parsed.backup,
-      summary: describeBackup(parsed.backup),
-    });
-  }
-
-  async function confirmImport() {
-    if (!pending) return;
-    setBusy(true);
-    const { backup, summary, name } = pending;
-    replaceData(backup.data);
-    await syncReminders(backup.data.reminders, deviceTimeZone()).catch(() => undefined);
-    setPending(null);
-    setBusy(false);
-    setStatus({ kind: "ok", text: `Imported ${summary} from ${name}.` });
-  }
-
-  return (
-    <div className="space-y-3 rounded-lg border border-line bg-surface p-3">
-      <div>
-        <p className="text-sm font-medium">Your data</p>
-        <p className="mt-1 text-xs text-subtle">
-          {outings.length === 0 && garments.length === 0
-            ? "Nothing saved yet. Exports include the journal, the closet, and your settings."
-            : `${outings.length} ${outings.length === 1 ? "entry" : "entries"} · ${garments.length} ${garments.length === 1 ? "garment" : "garments"} · saved on this device`}
-        </p>
-      </div>
-
-      <div className="flex flex-wrap gap-2">
-        <Button
-          variant="secondary"
-          disabled={busy || (outings.length === 0 && garments.length === 0)}
-          onClick={() => void exportAll()}
-        >
-          Export journal
-        </Button>
-        <Button variant="ghost" disabled={busy} onClick={() => void chooseImport()}>
-          Import journal
-        </Button>
-      </div>
-
-      {pending ? (
-        <div className="space-y-2 rounded-md border border-line bg-surface-2 p-3">
-          <p className="text-xs text-fg">
-            Import {pending.summary} from <span className="break-all">{pending.name}</span>? This
-            replaces what is on this device.
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <Button disabled={busy} onClick={() => void confirmImport()}>
-              Import
-            </Button>
-            <Button variant="ghost" onClick={() => setPending(null)}>
-              Cancel
-            </Button>
-          </div>
-        </div>
-      ) : null}
-
-      {status ? (
-        <p
-          role="status"
-          className={cn("text-xs", status.kind === "ok" ? "text-subtle" : "text-danger")}
-        >
-          {status.text}
-        </p>
-      ) : null}
     </div>
   );
 }

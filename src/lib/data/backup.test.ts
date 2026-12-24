@@ -167,10 +167,22 @@ describe("parseBackup", () => {
     assert.match(result.error, /data\.outings\.0\.comfort/);
   });
 
-  it("refuses an outing without weather", () => {
+  it("keeps an outing logged before the air was read", () => {
+    const result = parseBackup(
+      roundTrip({
+        ...buildBackup(data),
+        data: { ...data, outings: [{ ...outing, weather: null }] },
+      }),
+    );
+    assert.equal(result.ok, true);
+    if (!result.ok) return;
+    assert.equal(result.backup.data.outings[0]?.weather, null);
+  });
+
+  it("refuses an outing whose weather is half a reading", () => {
     const broken = {
       ...buildBackup(data),
-      data: { ...data, outings: [{ ...outing, weather: null }] },
+      data: { ...data, outings: [{ ...outing, weather: { tempC: 9 } }] },
     };
     const result = parseBackup(roundTrip(broken));
     assert.equal(result.ok, false);

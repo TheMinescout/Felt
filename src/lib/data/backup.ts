@@ -80,7 +80,7 @@ const outingSchema = z.object({
   date: z.string(),
   period: z.enum(PERIODS.map((p) => p.id) as [Outing["period"], ...Outing["period"][]]),
   garmentIds: z.array(z.string()),
-  weather: weatherSchema,
+  weather: weatherSchema.nullable(),
   comfort: z
     .enum(
       COMFORTS.map((c) => c.id) as [

@@ -278,7 +278,9 @@ function tokenIdentityKey(token: string): string {
             .digest("base64url");
         }
       }
-    } catch {}
+    } catch {
+      // A token that cannot be hashed is passed through below: it is already a digest.
+    }
   }
   return createHash("sha256").update(token).digest("base64url");
 }

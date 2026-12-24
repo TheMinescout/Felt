@@ -1,5 +1,5 @@
-import type { Units, Weather } from "./types";
-import { cToF, fToC, hpaToInHg, inHgToHpa, inToMm, kmhToMph, mmToIn, mphToKmh } from "./units";
+import type { Units, Weather } from "./types.ts";
+import { cToF, fToC, hpaToInHg, inHgToHpa, inToMm, kmhToMph, mmToIn, mphToKmh } from "./units.ts";
 
 export type PlaceHit = {
   id: number;

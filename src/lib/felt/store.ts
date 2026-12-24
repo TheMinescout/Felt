@@ -11,9 +11,9 @@ import type {
   Units,
   Warmth,
   Weather,
-} from "./types";
-import { localDate } from "./units";
-import { DEFAULT_REMINDERS, type ReminderPrefs } from "./reminders";
+} from "./types.ts";
+import { localDate } from "./units.ts";
+import { DEFAULT_REMINDERS, type ReminderPrefs } from "./reminders.ts";
 
 type NewGarment = {
   name: string;
@@ -44,9 +44,12 @@ type FeltStore = {
   setGarmentCategory: (id: string, category: Garment["category"]) => void;
   removeGarment: (id: string) => void;
   addOuting: () => string | null;
-  setComfort: (id: string, comfort: Comfort | null) => void;
-  setNote: (id: string, note: string) => void;
+  editOuting: (
+    id: string,
+    patch: Partial<Pick<Outing, "period" | "garmentIds" | "comfort" | "note">>,
+  ) => void;
   removeOuting: (id: string) => void;
+  restoreOuting: (outing: Outing) => void;
   replaceData: (data: {
     units: Units;
     feelTarget: FeelTarget;
@@ -144,13 +147,13 @@ export const useFelt = create<FeltStore>()(
         })),
       addOuting: () => {
         const s = get();
-        if (!s.lastWeather || s.draft.garmentIds.length === 0) return null;
+        if (s.draft.garmentIds.length === 0) return null;
         const outing: Outing = {
           id: uid(),
           date: localDate(),
           period: s.draft.period,
           garmentIds: [...s.draft.garmentIds],
-          weather: { ...s.lastWeather },
+          weather: s.lastWeather ? { ...s.lastWeather } : null,
           comfort: s.draft.comfort,
           note: s.draft.note.trim(),
           createdAt: new Date().toISOString(),
@@ -161,13 +164,17 @@ export const useFelt = create<FeltStore>()(
         });
         return outing.id;
       },
-      setComfort: (id, comfort) =>
+      editOuting: (id, patch) =>
         set((s) => ({
-          outings: s.outings.map((o) => (o.id === id ? { ...o, comfort } : o)),
+          outings: s.outings.map((o) =>
+            o.id === id
+              ? { ...o, ...patch, note: patch.note != null ? patch.note.slice(0, 180) : o.note }
+              : o,
+          ),
         })),
-      setNote: (id, note) =>
+      restoreOuting: (outing) =>
         set((s) => ({
-          outings: s.outings.map((o) => (o.id === id ? { ...o, note: note.slice(0, 180) } : o)),
+          outings: [...s.outings, outing].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
         })),
       replaceData: (data) =>
         set({

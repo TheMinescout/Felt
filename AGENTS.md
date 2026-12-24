@@ -46,6 +46,10 @@ node --experimental-strip-types --test src/lib/push/*.test.ts src/lib/felt/*.tes
 - Icons and splash are generated, not hand-drawn: `scripts/icon-render.mjs` holds
   the mark, `make-icons.mjs` writes `public/`, `make-android-icons.mjs` writes
   `android/.../res/`. Touch the renderer, then re-run both.
+- `apk/felt-debug.apk` is a committed debug build so the app can be installed
+  without a toolchain. It is a generated artifact: re-run `npm run android:apk`
+  and copy the result there whenever the web source changes, otherwise the file
+  in the repo drifts from the code.
 - `android/` is committed. The installed SDK is `platforms;android-37.0` /
   `build-tools;37.0.0` (Capacitor 9 templates target SDK 37); `sdkmanager` calls
   it `android-37.0`, and `android/local.properties` holds the SDK path on this

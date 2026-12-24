@@ -12,9 +12,9 @@ import {
   comfortValue,
   feelValue,
   periodLabel,
-} from "./types";
-import { formatShortDay, formatTemp, formatWind } from "./units";
-import { likelyWet } from "./weather";
+} from "./types.ts";
+import { formatShortDay, formatTemp, formatWind } from "./units.ts";
+import { likelyWet } from "./weather.ts";
 
 export type AdvicePick = {
   id: string;
@@ -31,6 +31,13 @@ export type Advice = {
 };
 
 const ORDER: Category[] = ["base", "mid", "shell", "bottom", "feet", "head", "hands", "extra"];
+
+/** An outing logged before the air was read keeps its clothes, but not a comparison. */
+type WithAir = Outing & { weather: Weather };
+
+function withAir(outings: Outing[]): WithAir[] {
+  return outings.filter((o): o is WithAir => o.weather != null);
+}
 
 function feelPhrase(feel: FeelTarget): string {
   if (feel === "cooler") return "a bit cool";
@@ -75,7 +82,12 @@ function upgradeCategory(
   const current = worn[0];
   if (!current) return null;
   const candidate = garments
-    .filter((g) => g.category === category && !list.some((w) => w.id === g.id) && g.warmth >= current.warmth + 1)
+    .filter(
+      (g) =>
+        g.category === category &&
+        !list.some((w) => w.id === g.id) &&
+        g.warmth >= current.warmth + 1,
+    )
     .sort((a, b) => b.warmth - a.warmth)[0];
   if (!candidate) return null;
   return {
@@ -93,7 +105,12 @@ function downgradeCategory(
   const current = worn[0];
   if (!current) return null;
   const candidate = garments
-    .filter((g) => g.category === category && !list.some((w) => w.id === g.id) && g.warmth <= current.warmth - 1)
+    .filter(
+      (g) =>
+        g.category === category &&
+        !list.some((w) => w.id === g.id) &&
+        g.warmth <= current.warmth - 1,
+    )
     .sort((a, b) => a.warmth - b.warmth)[0];
   if (!candidate) return null;
   return {
@@ -116,7 +133,10 @@ function adjust(
     if (byCategory(kept, garments, "mid").length === 0) {
       const add = warmest(garments, "mid", kept);
       if (add) {
-        return { ids: [...kept, add.id], note: `Added the ${add.name}, because that day was colder than you want.` };
+        return {
+          ids: [...kept, add.id],
+          note: `Added the ${add.name}, because that day was colder than you want.`,
+        };
       }
     }
     if (
@@ -125,7 +145,10 @@ function adjust(
     ) {
       const add = warmest(garments, "shell", kept);
       if (add) {
-        return { ids: [...kept, add.id], note: `Added the ${add.name}, because that day was colder than you want.` };
+        return {
+          ids: [...kept, add.id],
+          note: `Added the ${add.name}, because that day was colder than you want.`,
+        };
       }
     }
     const present = current();
@@ -145,7 +168,10 @@ function adjust(
     if (shells.length && !likelyWet(weather) && weather.windKmh < 30) {
       const drop = shells.sort((a, b) => b.warmth - a.warmth)[0];
       if (drop) {
-        return { ids: kept.filter((id) => id !== drop.id), note: `Left off the ${drop.name} so you run cooler.` };
+        return {
+          ids: kept.filter((id) => id !== drop.id),
+          note: `Left off the ${drop.name} so you run cooler.`,
+        };
       }
     }
     const mids = byCategory(kept, garments, "mid");
@@ -153,11 +179,15 @@ function adjust(
     if (mids.length && (bases.length > 0 || mids.length > 1)) {
       const drop = mids.sort((a, b) => b.warmth - a.warmth)[0];
       if (drop) {
-        return { ids: kept.filter((id) => id !== drop.id), note: `Left off the ${drop.name} so you run cooler.` };
+        return {
+          ids: kept.filter((id) => id !== drop.id),
+          note: `Left off the ${drop.name} so you run cooler.`,
+        };
       }
     }
     const present = current();
-    const swapped = downgradeCategory(present, garments, "base") || downgradeCategory(present, garments, "mid");
+    const swapped =
+      downgradeCategory(present, garments, "base") || downgradeCategory(present, garments, "mid");
     if (swapped) return swapped;
     return {
       ids: kept,
@@ -181,16 +211,23 @@ function idealWarmth(tempC: number): number {
   return Math.min(5, Math.max(1, 1 + (28 - tempC) / 7));
 }
 
-function closestWarmth(garments: Garment[], category: Category, target: number, feel: FeelTarget): Garment | null {
+function closestWarmth(
+  garments: Garment[],
+  category: Category,
+  target: number,
+  feel: FeelTarget,
+): Garment | null {
   const pool = garments.filter((g) => g.category === category);
   if (!pool.length) return null;
-  return pool.slice().sort((a, b) => {
-    const d = Math.abs(a.warmth - target) - Math.abs(b.warmth - target);
-    if (Math.abs(d) > 0.01) return d;
-    if (feel === "warmer") return b.warmth - a.warmth;
-    if (feel === "cooler") return a.warmth - b.warmth;
-    return a.name.localeCompare(b.name);
-  })[0] ?? null;
+  return (
+    pool.slice().sort((a, b) => {
+      const d = Math.abs(a.warmth - target) - Math.abs(b.warmth - target);
+      if (Math.abs(d) > 0.01) return d;
+      if (feel === "warmer") return b.warmth - a.warmth;
+      if (feel === "cooler") return a.warmth - b.warmth;
+      return a.name.localeCompare(b.name);
+    })[0] ?? null
+  );
 }
 
 function uvFor(weather: Weather, period: Period): number {
@@ -203,16 +240,26 @@ function toPicks(ids: string[], garments: Garment[]): AdvicePick[] {
   return ids
     .map((id) => byId.get(id))
     .filter((g): g is Garment => Boolean(g))
-    .sort((a, b) => ORDER.indexOf(a.category) - ORDER.indexOf(b.category) || a.name.localeCompare(b.name))
+    .sort(
+      (a, b) =>
+        ORDER.indexOf(a.category) - ORDER.indexOf(b.category) || a.name.localeCompare(b.name),
+    )
     .map((g) => ({ id: g.id, name: g.name, category: categoryLabel(g.category) }));
 }
 
-function gapsFor(ids: string[], garments: Garment[], weather: Weather, feel: FeelTarget, period: Period): string[] {
+function gapsFor(
+  ids: string[],
+  garments: Garment[],
+  weather: Weather,
+  feel: FeelTarget,
+  period: Period,
+): string[] {
   const picks = garments.filter((g) => ids.includes(g.id));
   const has = (category: Category) => picks.some((g) => g.category === category);
   const owns = (category: Category) => garments.some((g) => g.category === category);
   const gaps: string[] = [];
-  if (!has("base") && !has("mid") && !has("shell")) gaps.push("Nothing in the closet covers your torso.");
+  if (!has("base") && !has("mid") && !has("shell"))
+    gaps.push("Nothing in the closet covers your torso.");
   if (!has("bottom")) gaps.push("No bottoms in the closet.");
   if (!has("feet")) gaps.push("No footwear in the closet.");
   const t = adjustedTemp(weather, feel);
@@ -221,7 +268,8 @@ function gapsFor(ids: string[], garments: Garment[], weather: Weather, feel: Fee
   }
   if (t < 17 && !owns("mid") && !has("shell")) gaps.push("No midlayer for a cool day.");
   const uv = uvFor(weather, period);
-  if ((uv >= 6 || t < 6) && !owns("head")) gaps.push("Nothing for your head, and the sun or the cold may want one.");
+  if ((uv >= 6 || t < 6) && !owns("head"))
+    gaps.push("Nothing for your head, and the sun or the cold may want one.");
   return gaps;
 }
 
@@ -250,7 +298,9 @@ export function recommend(input: {
     };
   }
 
-  const rated = outings.filter((o): o is Outing & { comfort: Comfort } => o.comfort != null);
+  const rated = withAir(outings).filter(
+    (o): o is WithAir & { comfort: Comfort } => o.comfort != null,
+  );
   const scored = rated
     .map((outing) => {
       const near = weatherNear(weather, outing.weather);
@@ -351,30 +401,33 @@ function coldOrHot(comfort: Comfort | null): "cold" | "hot" | null {
   return null;
 }
 
-function thermalLine(rated: Outing[], units: Units): string | null {
-  const cold = rated.filter((o) => coldOrHot(o.comfort) === "cold");
-  const hot = rated.filter((o) => coldOrHot(o.comfort) === "hot");
+function thermalLine(outings: Outing[], units: Units): string | null {
+  const cold = outings.filter((o) => coldOrHot(o.comfort) === "cold");
+  const hot = outings.filter((o) => coldOrHot(o.comfort) === "hot");
   const parts: string[] = [];
   if (cold.length >= 3) {
-    const warmest = Math.max(...cold.map((o) => o.weather.tempC));
-    parts.push(
-      `You marked cold or freezing on ${cold.length} outings. The warmest of them was ${formatTemp(warmest, units)}.`,
-    );
+    const known = withAir(cold).map((o) => o.weather.tempC);
+    const tail = known.length
+      ? ` The warmest of them was ${formatTemp(Math.max(...known), units)}.`
+      : "";
+    parts.push(`You marked cold or freezing on ${cold.length} outings.${tail}`);
   }
   if (hot.length >= 3) {
-    const coolest = Math.min(...hot.map((o) => o.weather.tempC));
-    parts.push(
-      `Hot or sweltering on ${hot.length} outings. The coolest of them was ${formatTemp(coolest, units)}.`,
-    );
+    const known = withAir(hot).map((o) => o.weather.tempC);
+    const tail = known.length
+      ? ` The coolest of them was ${formatTemp(Math.min(...known), units)}.`
+      : "";
+    parts.push(`Hot or sweltering on ${hot.length} outings.${tail}`);
   }
   return parts.length ? parts.join(" ") : null;
 }
 
-function windLine(garments: Garment[], rated: Outing[]): string | null {
+function windLine(garments: Garment[], outings: Outing[]): string | null {
   const shells = new Set(garments.filter((g) => g.category === "shell").map((g) => g.id));
-  const windy = rated.filter((o) => o.weather.windKmh >= 30);
+  const windy = withAir(outings).filter((o) => o.weather.windKmh >= 30);
   if (windy.length < 2) return null;
-  const cool = (o: Outing) => o.comfort === "freezing" || o.comfort === "cold" || o.comfort === "cool";
+  const cool = (o: Outing) =>
+    o.comfort === "freezing" || o.comfort === "cold" || o.comfort === "cool";
   const withShell = windy.filter((o) => o.garmentIds.some((id) => shells.has(id)));
   const noShell = windy.filter((o) => !o.garmentIds.some((id) => shells.has(id)));
   if (noShell.length < 2) return null;
@@ -384,12 +437,14 @@ function windLine(garments: Garment[], rated: Outing[]): string | null {
   const rateWith = withShell.length ? coldWith / withShell.length : 0;
   if (withShell.length && rateNo < rateWith + 0.25) return null;
   if (!withShell.length && rateNo < 0.5) return null;
-  const against = withShell.length ? `, against ${coldWith} of ${withShell.length} with a shell` : "";
+  const against = withShell.length
+    ? `, against ${coldWith} of ${withShell.length} with a shell`
+    : "";
   return `On windy outings without a shell you ran cool or cold ${coldNo} of ${noShell.length} times${against}.`;
 }
 
 function sunLine(garments: Garment[], outings: Outing[]): string | null {
-  const sunny = outings.filter((o) => Math.max(o.weather.uv, o.weather.uvMax ?? 0) >= 6);
+  const sunny = withAir(outings).filter((o) => Math.max(o.weather.uv, o.weather.uvMax ?? 0) >= 6);
   if (sunny.length < 2) return null;
   const heads = new Set(garments.filter((g) => g.category === "head").map((g) => g.id));
   if (heads.size === 0) {
@@ -400,11 +455,17 @@ function sunLine(garments: Garment[], outings: Outing[]): string | null {
   return `UV was high on ${sunny.length} logged days. A hat or head piece was on for ${withHead} of them.`;
 }
 
-export function summarize(garments: Garment[], outings: Outing[], units: Units): { title: string; lines: string[] } {
+export function summarize(
+  garments: Garment[],
+  outings: Outing[],
+  units: Units,
+): { title: string; lines: string[] } {
   if (garments.length === 0) {
     return {
       title: "What you have",
-      lines: ["The closet is empty. Add pieces you own and Felt will summarize how they actually wear."],
+      lines: [
+        "The closet is empty. Add pieces you own and Felt will summarize how they actually wear.",
+      ],
     };
   }
   const lines = [inventoryLine(garments)];
