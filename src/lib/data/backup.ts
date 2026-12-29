@@ -26,6 +26,7 @@ export type BackupData = {
   garments: Garment[];
   outings: Outing[];
   reminders: ReminderPrefs;
+  aiEnabled: boolean;
 };
 
 export type Backup = {
@@ -52,6 +53,20 @@ const garmentSchema = z.object({
   createdAt: z.string(),
 });
 
+const hourlySchema = z.object({
+  at: z.string(),
+  tempC: z.number().nullable(),
+  feelsC: z.number().nullable(),
+  humidity: z.number().nullable(),
+  precipMm: z.number().nullable(),
+  precipChance: z.number().nullable(),
+  windKmh: z.number().nullable(),
+  gustKmh: z.number().nullable(),
+  uv: z.number().nullable(),
+  cloud: z.number().nullable(),
+  code: z.number().nullable(),
+});
+
 const weatherSchema = z.object({
   source: z.enum(["location", "city", "manual"]),
   place: z.string(),
@@ -73,6 +88,9 @@ const weatherSchema = z.object({
   tempMaxC: z.number().nullable(),
   code: z.number().nullable(),
   condition: z.string(),
+  // Optional so an export from before hourly detail still imports.
+  hourly: z.array(hourlySchema).optional(),
+  timezone: z.string().nullable().optional(),
 });
 
 const outingSchema = z.object({
@@ -90,6 +108,8 @@ const outingSchema = z.object({
     )
     .nullable(),
   note: z.string(),
+  // Missing on exports from before outfits could be excluded: keep learning from them.
+  includeInLearning: z.boolean().default(true),
   createdAt: z.string(),
 });
 
@@ -107,6 +127,7 @@ const dataSchema = z.object({
   garments: z.array(garmentSchema),
   outings: z.array(outingSchema),
   reminders: remindersSchema,
+  aiEnabled: z.boolean().default(false),
 });
 
 const backupSchema = z.object({
@@ -199,6 +220,7 @@ function browserStoreToBackup(value: unknown): unknown {
       garments: state.garments ?? [],
       outings: state.outings ?? [],
       reminders: state.reminders ?? DEFAULT_REMINDERS,
+      aiEnabled: false,
     },
   };
 }

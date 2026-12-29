@@ -10,3 +10,6 @@ dist/
 
 # Android build output
 dist-native/
+
+# Android SDK location on this machine
+android/local.properties

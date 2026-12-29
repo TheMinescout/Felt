@@ -14,6 +14,13 @@ import type {
 } from "./types.ts";
 import { localDate } from "./units.ts";
 import { DEFAULT_REMINDERS, type ReminderPrefs } from "./reminders.ts";
+import { normalizeOutings } from "./learning.ts";
+import {
+  DEFAULT_UPDATE_STATE,
+  type UpdateOutcome,
+  type UpdateState,
+  type VersionManifest,
+} from "../updates/version.ts";
 
 type NewGarment = {
   name: string;
@@ -29,7 +36,17 @@ type FeltStore = {
   lastWeather: Weather | null;
   draft: Draft;
   reminders: ReminderPrefs;
+  /** Off by default: on-device AI is opt-in and never required. */
+  aiEnabled: boolean;
+  updates: UpdateState;
   setReminders: (patch: Partial<ReminderPrefs>) => void;
+  setAiEnabled: (enabled: boolean) => void;
+  recordUpdateCheck: (input: {
+    outcome: UpdateOutcome;
+    latest: VersionManifest | null;
+    at: string;
+  }) => void;
+  dismissUpdate: (version: string) => void;
   setUnits: (units: Units) => void;
   setFeelTarget: (feel: FeelTarget) => void;
   setLastWeather: (weather: Weather | null) => void;
@@ -46,7 +63,9 @@ type FeltStore = {
   addOuting: () => string | null;
   editOuting: (
     id: string,
-    patch: Partial<Pick<Outing, "period" | "garmentIds" | "comfort" | "note">>,
+    patch: Partial<
+      Pick<Outing, "period" | "garmentIds" | "comfort" | "note" | "includeInLearning">
+    >,
   ) => void;
   removeOuting: (id: string) => void;
   restoreOuting: (outing: Outing) => void;
@@ -56,6 +75,7 @@ type FeltStore = {
     garments: Garment[];
     outings: Outing[];
     reminders: ReminderPrefs;
+    aiEnabled?: boolean;
   }) => void;
 };
 
@@ -92,7 +112,21 @@ export const useFelt = create<FeltStore>()(
       lastWeather: null,
       draft: emptyDraft(),
       reminders: DEFAULT_REMINDERS,
+      aiEnabled: false,
+      updates: DEFAULT_UPDATE_STATE,
       setReminders: (patch) => set((s) => ({ reminders: { ...s.reminders, ...patch } })),
+      setAiEnabled: (aiEnabled) => set({ aiEnabled }),
+      recordUpdateCheck: ({ outcome, latest, at }) =>
+        set((s) => ({
+          updates: {
+            ...s.updates,
+            lastCheckedAt: at,
+            lastOutcome: outcome,
+            latest: latest ?? s.updates.latest,
+          },
+        })),
+      dismissUpdate: (version) =>
+        set((s) => ({ updates: { ...s.updates, dismissedVersion: version } })),
       setUnits: (units) => set({ units }),
       setFeelTarget: (feelTarget) => set({ feelTarget }),
       setLastWeather: (lastWeather) => set({ lastWeather }),
@@ -156,6 +190,7 @@ export const useFelt = create<FeltStore>()(
           weather: s.lastWeather ? { ...s.lastWeather } : null,
           comfort: s.draft.comfort,
           note: s.draft.note.trim(),
+          includeInLearning: true,
           createdAt: new Date().toISOString(),
         };
         set({
@@ -177,18 +212,19 @@ export const useFelt = create<FeltStore>()(
           outings: [...s.outings, outing].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
         })),
       replaceData: (data) =>
-        set({
+        set((s) => ({
           units: data.units,
           feelTarget: data.feelTarget,
           garments: data.garments,
-          outings: data.outings,
+          outings: normalizeOutings(data.outings),
           reminders: data.reminders,
-        }),
+          aiEnabled: data.aiEnabled ?? s.aiEnabled,
+        })),
       removeOuting: (id) => set((s) => ({ outings: s.outings.filter((o) => o.id !== id) })),
     }),
     {
       name: "felt-journal-v1",
-      version: 2,
+      version: 3,
       skipHydration: true,
       storage: createJSONStorage(storage),
       partialize: (s) => ({
@@ -199,10 +235,18 @@ export const useFelt = create<FeltStore>()(
         lastWeather: s.lastWeather,
         draft: s.draft,
         reminders: s.reminders,
+        aiEnabled: s.aiEnabled,
+        updates: s.updates,
       }),
       migrate: (persisted, version) => {
         const state = persisted as Partial<FeltStore>;
         if (version < 2) state.reminders = DEFAULT_REMINDERS;
+        if (version < 3) {
+          // Journal entries written before this release are included in learning.
+          state.outings = normalizeOutings(state.outings ?? []);
+          state.aiEnabled = false;
+          state.updates = DEFAULT_UPDATE_STATE;
+        }
         return state as FeltStore;
       },
     },

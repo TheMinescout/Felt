@@ -1,7 +1,16 @@
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { useFelt } from "@/lib/felt/store";
-import type { Units, Weather } from "@/lib/felt/types";
+import type { Period, Units, Weather } from "@/lib/felt/types";
+import {
+  WINDOWS,
+  defaultWindowAt,
+  describeWindow,
+  windowClock,
+  windowForecast,
+  windowSpec,
+  windowStateAt,
+} from "@/lib/felt/windows";
 import {
   formatClock,
   formatPercent,
@@ -29,6 +38,7 @@ import {
 } from "@/lib/felt/weather";
 import { readingAge } from "@/lib/felt/freshness";
 import { useAir } from "./air";
+import { useWindowNow } from "./now";
 import { Field, Panel, controlClass } from "./ui";
 
 function sourceLabel(weather: Weather): string {
@@ -213,7 +223,106 @@ export function CitySearch({ busy, onPick }: { busy: boolean; onPick: (hit: Plac
   );
 }
 
+/**
+ * Parts of the day, tied to the clock. A window that has ended cannot be shown
+ * as upcoming weather, so it is disabled and marked rather than offered.
+ */
+export function WindowPicker({
+  value,
+  onChange,
+  now,
+  disablePast = false,
+}: {
+  value: Period;
+  onChange: (period: Period) => void;
+  now: Date | null;
+  disablePast?: boolean;
+}) {
+  return (
+    <div
+      role="radiogroup"
+      aria-label="Part of the day"
+      className="grid grid-cols-2 gap-2 sm:grid-cols-3"
+    >
+      {WINDOWS.map((window) => {
+        const state = now ? windowStateAt(window.id, now) : "future";
+        const selected = value === window.id;
+        const past = !now || state === "past";
+        return (
+          <button
+            key={window.id}
+            type="button"
+            role="radio"
+            aria-checked={selected}
+            disabled={past && disablePast}
+            onClick={() => onChange(window.id)}
+            className={`press focus-ring min-h-11 rounded-md border px-2 text-left text-sm disabled:opacity-45 ${
+              selected ? "border-accent bg-accent text-accent-fg" : "border-line bg-surface text-fg"
+            }`}
+          >
+            <span className="block font-medium">{window.label}</span>
+            <span className="block text-xs tabular-nums opacity-75">
+              {windowClock(window)}
+              {past && state === "past" ? " · past" : ""}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** What the remaining hours of a window actually hold. */
+export function WindowSummary({
+  weather,
+  period,
+  units,
+  now,
+  className,
+}: {
+  weather: Weather;
+  period: Period;
+  units: Units;
+  now: Date | null;
+  className?: string;
+}) {
+  if (!now) return null;
+  const spec = windowSpec(period);
+  const forecast = windowForecast(weather, period, now);
+  if (windowStateAt(period, now) === "past") {
+    return (
+      <p className={`text-sm text-subtle ${className ?? ""}`}>
+        {spec.label} ({windowClock(spec)}) has passed. Pick what is still ahead.
+      </p>
+    );
+  }
+  if (!forecast) {
+    return (
+      <p className={`text-sm text-subtle ${className ?? ""}`}>
+        {`No hourly forecast for ${spec.label.toLowerCase()}. Refresh the air for hour-by-hour detail.`}
+      </p>
+    );
+  }
+  return (
+    <>
+      <p className={`text-sm tabular-nums text-muted ${className ?? ""}`}>
+        {describeWindow(forecast, units, now)}
+      </p>
+      <p className="text-xs text-subtle">
+        {forecast.hours} {forecast.hours === 1 ? "hour" : "hours"} of forecast
+        {forecast.feelsLowC !== forecast.tempLowC || forecast.feelsHighC !== forecast.tempHighC
+          ? ` · feels ${formatTemp(forecast.feelsLowC, units)} to ${formatTemp(forecast.feelsHighC, units)}`
+          : ""}
+        {forecast.condition ? ` · ${forecast.condition.toLowerCase()}` : ""}
+      </p>
+    </>
+  );
+}
+
 export function WeatherPanel({ now = null }: { now?: Date | null }) {
+  const clock = useWindowNow();
+  const [windowChoice, setWindowChoice] = useState<Period | null>(null);
+  const activeWindow = windowChoice ?? (clock ? defaultWindowAt(clock) : "all-day");
   const units = useFelt((s) => s.units);
   const weather = useFelt((s) => s.lastWeather);
   const setLastWeather = useFelt((s) => s.setLastWeather);
@@ -254,6 +363,13 @@ export function WeatherPanel({ now = null }: { now?: Date | null }) {
         <div>
           <h2 className="font-display text-xl tracking-tight">The air</h2>
           <p className="mt-1 text-sm text-muted">Wind, temperature, humidity, UV, and the rest.</p>
+        </div>
+      ) : null}
+
+      {mode === "view" && weather ? (
+        <div className="mt-4 space-y-2 border-t border-line pt-3">
+          <WindowPicker value={activeWindow} onChange={setWindowChoice} now={clock} disablePast />
+          <WindowSummary weather={weather} period={activeWindow} units={units} now={clock} />
         </div>
       ) : null}
 

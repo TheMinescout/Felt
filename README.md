@@ -13,11 +13,18 @@ suggestion is better.
 - **Closet** — your garments, each with a category (base, midlayer, shell, bottom,
   footwear, head, hands, extra) and a warmth level from airy to heavy. Ships with
   starter items you can edit, rename, re-categorize, or delete.
-- **Journal** — every outfit you actually wore, with period (morning, afternoon,
-  evening, all day), a comfort rating (freezing to sweltering), and a short note.
+- **Journal** — every outfit you actually wore, with period (morning, midday,
+  afternoon, evening, all day), a comfort rating (freezing to sweltering), and a
+  short note. Notes get keyword tags and a one-line reading on every device; an
+  optional on-device model can rewrite that sentence. Any single outfit can be
+  excluded from recommendations without removing it from the journal.
 - **Reminders** — a morning nudge to log what you have on and an evening one to
   rate how it felt, both at times you set. They arrive as notifications when the
   app is closed, and as an in-app bell when a tab is open.
+- **Weather windows** — all day, morning, midday, afternoon, and evening come
+  from the hourly forecast, and follow your local clock: the active window is
+  judged from now to its end, future windows use their full span, and a window
+  that has passed says so instead of showing stale hours.
 - **Advice** — ranks past outings by how close their weather was to today's
   (temperature, wind, humidity, UV, rain), weights them by how comfortable you
   felt and how far off your preferred feel they landed, then proposes a starting
@@ -25,6 +32,10 @@ suggestion is better.
   that day was colder than you want"). It also reports gaps when the closet has
   nothing to offer.
 
+- **Updates** — on launch (at most every twelve hours) the installed app compares
+  itself with `public/version.json` in the repository, and offers a non-blocking
+  What's New prompt with a download link when a newer APK exists. Nothing is
+  installed silently, and a failed check changes nothing.
 - **Your data** — export the journal, closet and settings as one JSON file, and
   import it back on another device or after a reinstall.
 
@@ -64,6 +75,28 @@ inside a single invocation.
 On iOS, notifications require installing Felt to the home screen (Share → Add to
 Home Screen); the settings sheet explains this when it applies.
 
+## Notes, on-device AI, and recommendation checks
+
+Journal notes are handled deterministically first: `src/lib/felt/notes.ts` pulls
+keywords (stopwords and filler dropped) and reads simple signals like cold, wet,
+windy, or comfortable into one sentence. That path needs no AI, no network, and
+no permission, and it is what every screen shows.
+
+Settings → **On-device AI** is off by default. Turning it on makes Felt ask the
+device whether it has a suitable model — on Android that is Gemini Nano served by
+AICore, reached through ML Kit's GenAI Prompt API (`android/app/src/main/java/app/felt/journal/OnDeviceAiPlugin.java`).
+There is no cloud call, no API key, and no fallback to a server. If the device
+answers "unavailable" (which is normal for many phones), Felt says why and keeps
+using the keyword path.
+
+When a model is available, AI does two narrow things:
+
+- rewrite a journal note as one shorter sentence;
+- give a second opinion ("AGREE" or "FLAG") on the suggestion.
+
+It never changes the picks, the feel target, or the algorithm. `recommend()` always
+runs first and stays authoritative; a flag is commentary, not a replacement.
+
 ## The Android app
 
 Felt is also a real installable app: a Capacitor shell around the same React
@@ -79,7 +112,9 @@ with `adb install -r android/app/build/outputs/apk/debug/app-debug.apk` (or by
 opening the file on the phone with "install unknown apps" allowed).
 
 A built copy is committed as [`apk/felt-debug.apk`](apk/felt-debug.apk) so you can
-download it and install it without a toolchain. It is a debug build: installable,
+download it and install it without a toolchain. The current file is **version
+1.1.0 (versionCode 10100)**, 7.4 MB, signed with the debug key and not for a
+store. It is a debug build: installable,
 but signed with the debug key and not for a store. Rebuild it after changing the
 app so the file matches the source.
 
@@ -115,6 +150,38 @@ Useful pieces:
 Reminders on Android need notification permission on first enable, and the
 system may deliver them a few minutes late under Doze unless "Alarms &
 reminders" is allowed for Felt in Android settings.
+
+## Versions and updates
+
+`package.json` holds the version. It is the only place to bump it:
+
+```sh
+npm run version:sync   # writes android/app/build.gradle versionName + versionCode
+```
+
+The builds inject the same value as `__APP_VERSION__`
+(`src/lib/app-version.ts`), which is what the running app compares against.
+
+A release touches three files:
+
+- `package.json` — the version.
+- `public/version.json` — what the update check downloads: `version`, `notes`,
+  `apkUrl`, and `releaseUrl`. It is served from GitHub's raw host, so it must be
+  committed to the default branch.
+- `CHANGELOG.md` — the human-readable notes for that version.
+
+`scripts/version-sync.test.mjs` fails when those drift apart, so a release cannot
+half-happen. To publish: bump `package.json`, run `version:sync`, rebuild the APK
+(`npm run android:apk`, then copy it to `apk/felt-debug.apk`), update
+`public/version.json` and `CHANGELOG.md`, and commit all of it.
+
+Installed Felt checks the manifest on launch, at most once every twelve hours,
+and shows a dismissible What's New card when `version.json` is newer. Dismissing
+it records that version, so it does not nag again; Settings → **Check for
+updates** and **What's new** are always available. Offline, a 404, malformed
+JSON, or missing notes all leave the app working and say what happened. The APK
+is installed by the user from the download link — Felt cannot install updates by
+itself, and the prompt never implies it can.
 
 ## Export and import
 

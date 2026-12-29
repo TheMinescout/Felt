@@ -61,7 +61,9 @@ export function ChoiceRow<T extends string>({
               onClick={() => onChange(option.id)}
               className={cn(
                 "press focus-ring min-h-11 rounded-md border px-2 text-sm font-medium",
-                selected ? "border-accent bg-accent text-accent-fg" : "border-line bg-surface text-fg",
+                selected
+                  ? "border-accent bg-accent text-accent-fg"
+                  : "border-line bg-surface text-fg",
               )}
             >
               {option.label}
@@ -73,8 +75,16 @@ export function ChoiceRow<T extends string>({
   );
 }
 
-export function PeriodPicker({ value, onChange }: { value: Period; onChange: (period: Period) => void }) {
-  return <ChoiceRow label="Part of the day" value={value} options={[...PERIODS]} onChange={onChange} />;
+export function PeriodPicker({
+  value,
+  onChange,
+}: {
+  value: Period;
+  onChange: (period: Period) => void;
+}) {
+  return (
+    <ChoiceRow label="Part of the day" value={value} options={[...PERIODS]} onChange={onChange} />
+  );
 }
 
 export function ComfortPicker({
@@ -97,7 +107,9 @@ export function ComfortPicker({
             onClick={() => onChange(selected ? null : comfort.id)}
             className={cn(
               "press focus-ring min-h-11 rounded-full border px-3 text-sm font-medium",
-              selected ? "border-accent bg-accent text-accent-fg" : "border-line bg-surface text-fg",
+              selected
+                ? "border-accent bg-accent text-accent-fg"
+                : "border-line bg-surface text-fg",
             )}
           >
             {comfort.label}
@@ -108,6 +120,54 @@ export function ComfortPicker({
   );
 }
 
+export function Toggle({
+  checked,
+  onChange,
+  label,
+  hint,
+  disabled,
+}: {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  label: string;
+  hint?: ReactNode;
+  disabled?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className="press focus-ring flex min-h-11 w-full items-start justify-between gap-4 text-left disabled:opacity-50"
+    >
+      <span className="min-w-0">
+        <span className="block text-sm font-medium text-fg">{label}</span>
+        {hint ? <span className="mt-1 block text-xs text-muted">{hint}</span> : null}
+      </span>
+      <span
+        aria-hidden
+        className={cn(
+          "mt-1 flex h-6 w-11 shrink-0 items-center rounded-full border p-0.5 transition-colors",
+          checked ? "border-accent bg-accent" : "border-line bg-surface-2",
+        )}
+      >
+        <span
+          className={cn(
+            "block h-5 w-5 rounded-full bg-bg transition-transform",
+            checked ? "translate-x-4" : "translate-x-0",
+          )}
+        />
+      </span>
+    </button>
+  );
+}
+
 export function Panel({ children, className }: { children: ReactNode; className?: string }) {
-  return <section className={cn("rounded-xl border border-line bg-surface p-4", className)}>{children}</section>;
+  return (
+    <section className={cn("rounded-xl border border-line bg-surface p-4", className)}>
+      {children}
+    </section>
+  );
 }

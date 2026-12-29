@@ -61,6 +61,7 @@ const outing = (
   weather,
   comfort,
   note: "",
+  includeInLearning: true,
   createdAt,
 });
 

@@ -5,6 +5,7 @@ import { useFelt } from "@/lib/felt/store";
 import { CATEGORIES, periodLabel, type Category, type Comfort } from "@/lib/felt/types";
 import { formatMonthDay, formatWeekday, localDate } from "@/lib/felt/units";
 import { useClientNow } from "./now";
+import { NoteInsight } from "./note-insight";
 import { Suggestion } from "./suggestion";
 import { ComfortPicker, Field, Panel, PeriodPicker, Chip, controlClass } from "./ui";
 import { WeatherPanel } from "./weather-panel";
@@ -176,6 +177,7 @@ export function Today({
               onChange={(e) => setDraftNote(e.target.value)}
             />
           </Field>
+          <NoteInsight note={draft.note} />
         </section>
 
         {/* In reach of the thumb on a phone, inline on a wide screen. */}

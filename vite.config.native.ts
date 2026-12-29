@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { defineConfig } from "vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import viteReact from "@vitejs/plugin-react";
@@ -12,8 +13,14 @@ import { appEnvPlugin } from "./scripts/app-env-plugin.mjs";
  * `npx cap sync` copies into the APK. The web deployment keeps using
  * `vite.config.ts` (Nitro, cron routes, server functions).
  */
+const { version } = JSON.parse(
+  readFileSync(new URL("./package.json", import.meta.url), "utf8"),
+) as { version: string };
+
 export default defineConfig({
   resolve: { tsconfigPaths: true },
+  // One version source for the web build and the APK shell: package.json.
+  define: { __APP_VERSION__: JSON.stringify(version) },
   plugins: [appEnvPlugin(), tailwindcss(), tanstackStart({ spa: { enabled: true } }), viteReact()],
   build: {
     outDir: "dist-native",

@@ -15,6 +15,7 @@ import {
 } from "./types.ts";
 import { formatShortDay, formatTemp, formatWind } from "./units.ts";
 import { likelyWet } from "./weather.ts";
+import { learningOutings } from "./learning.ts";
 
 export type AdvicePick = {
   id: string;
@@ -298,7 +299,8 @@ export function recommend(input: {
     };
   }
 
-  const rated = withAir(outings).filter(
+  // Excluded outings stay in the journal but are not evidence for advice.
+  const rated = withAir(learningOutings(outings)).filter(
     (o): o is WithAir & { comfort: Comfort } => o.comfort != null,
   );
   const scored = rated
@@ -469,14 +471,15 @@ export function summarize(
     };
   }
   const lines = [inventoryLine(garments)];
-  const rated = outings.filter((o) => o.comfort);
+  const learned = learningOutings(outings);
+  const rated = learned.filter((o) => o.comfort);
   if (rated.length < 3) {
     lines.push(
       rated.length === 0
         ? "No outing has a feeling yet. Rate a few once you know if you were cold or warm."
         : `${rated.length} rated ${rated.length === 1 ? "outing" : "outings"} so far. Patterns start after three.`,
     );
-    const unused = unusedLine(garments, outings);
+    const unused = unusedLine(garments, learned);
     if (unused) lines.push(unused);
     return { title: "What you have", lines };
   }
@@ -486,9 +489,9 @@ export function summarize(
   if (thermal) lines.push(thermal);
   const wind = windLine(garments, rated);
   if (wind) lines.push(wind);
-  const sun = sunLine(garments, outings);
+  const sun = sunLine(garments, learned);
   if (sun) lines.push(sun);
-  const unused = unusedLine(garments, outings);
+  const unused = unusedLine(garments, learned);
   if (unused) lines.push(unused);
   return { title: "What you have", lines: lines.slice(0, 6) };
 }

@@ -1,4 +1,4 @@
-import type { Units, Weather } from "./types.ts";
+import type { HourlyPoint, Units, Weather } from "./types.ts";
 import { cToF, fToC, hpaToInHg, inHgToHpa, inToMm, kmhToMph, mmToIn, mphToKmh } from "./units.ts";
 
 export type PlaceHit = {
@@ -191,6 +191,20 @@ type Forecast = {
     uv_index_max?: number[];
     precipitation_probability_max?: number[];
   };
+  hourly?: {
+    time?: number[];
+    temperature_2m?: number[];
+    apparent_temperature?: number[];
+    relative_humidity_2m?: number[];
+    precipitation_probability?: number[];
+    precipitation?: number[];
+    wind_speed_10m?: number[];
+    wind_gusts_10m?: number[];
+    uv_index?: number[];
+    cloud_cover?: number[];
+    weather_code?: number[];
+  };
+  timezone?: string;
 };
 
 function num(value: unknown): number | null {
@@ -225,8 +239,31 @@ export async function fetchWeather(
   );
   url.searchParams.set(
     "daily",
-    ["temperature_2m_max", "temperature_2m_min", "uv_index_max", "precipitation_probability_max"].join(","),
+    [
+      "temperature_2m_max",
+      "temperature_2m_min",
+      "uv_index_max",
+      "precipitation_probability_max",
+    ].join(","),
   );
+  // Hourly detail is what makes a window (morning, evening, all day) more than a
+  // single timestamp. Unix times keep daylight-saving changes honest.
+  url.searchParams.set(
+    "hourly",
+    [
+      "temperature_2m",
+      "apparent_temperature",
+      "relative_humidity_2m",
+      "precipitation_probability",
+      "precipitation",
+      "wind_speed_10m",
+      "wind_gusts_10m",
+      "uv_index",
+      "cloud_cover",
+      "weather_code",
+    ].join(","),
+  );
+  url.searchParams.set("timeformat", "unixtime");
   url.searchParams.set("temperature_unit", "celsius");
   url.searchParams.set("wind_speed_unit", "kmh");
   url.searchParams.set("precipitation_unit", "mm");
@@ -272,7 +309,34 @@ export async function fetchWeather(
     tempMaxC: num(daily?.temperature_2m_max?.[0]),
     code,
     condition: code == null ? "Unknown" : conditionFromCode(code),
+    hourly: hourlyPoints(data.hourly),
+    timezone: data.timezone ?? null,
   };
+}
+
+/** Aligns each hourly value with its instant, dropping hours the service skipped. */
+function hourlyPoints(hourly: Forecast["hourly"]): HourlyPoint[] {
+  const times = hourly?.time ?? [];
+  if (!times.length) return [];
+  const at = (list: number[] | undefined, index: number): number | null => num(list?.[index]);
+  return times.flatMap((time, index) => {
+    if (typeof time !== "number" || !Number.isFinite(time)) return [];
+    return [
+      {
+        at: new Date(time * 1000).toISOString(),
+        tempC: at(hourly?.temperature_2m, index),
+        feelsC: at(hourly?.apparent_temperature, index),
+        humidity: at(hourly?.relative_humidity_2m, index),
+        precipMm: at(hourly?.precipitation, index),
+        precipChance: at(hourly?.precipitation_probability, index),
+        windKmh: at(hourly?.wind_speed_10m, index),
+        gustKmh: at(hourly?.wind_gusts_10m, index),
+        uv: at(hourly?.uv_index, index),
+        cloud: at(hourly?.cloud_cover, index),
+        code: at(hourly?.weather_code, index),
+      },
+    ];
+  });
 }
 
 function round1(n: number): string {

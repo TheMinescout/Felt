@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useFelt } from "@/lib/felt/store";
+import { isInLearning } from "@/lib/felt/learning";
 import {
   CATEGORIES,
   comfortLabel,
@@ -20,8 +21,9 @@ import {
 } from "@/lib/felt/units";
 import { readingAge } from "@/lib/felt/freshness";
 import { DataCard } from "./data";
+import { NoteInsight } from "./note-insight";
 import { useClientNow } from "./now";
-import { Chip, ComfortPicker, Field, Panel, PeriodPicker, controlClass } from "./ui";
+import { Chip, ComfortPicker, Field, Panel, PeriodPicker, Toggle, controlClass } from "./ui";
 
 export function Journal() {
   const now = useClientNow();
@@ -193,6 +195,20 @@ function JournalEntry({
           {outing.note}
         </button>
       ) : null}
+      {!noteOpen && outing.note ? <NoteInsight note={outing.note} /> : null}
+
+      <div className="border-t border-line pt-2">
+        <Toggle
+          checked={!isInLearning(outing)}
+          onChange={(exclude) => editOuting(outing.id, { includeInLearning: !exclude })}
+          label="Exclude from recommendations"
+          hint={
+            isInLearning(outing)
+              ? "This outfit is part of what Felt learns from."
+              : "Still in the journal, but advice and patterns ignore it."
+          }
+        />
+      </div>
 
       <div className="flex flex-wrap items-center gap-x-5">
         <button
