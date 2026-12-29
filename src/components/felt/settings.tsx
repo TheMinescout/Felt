@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { APP_VERSION } from "@/lib/app-version";
 import { downloadOnDeviceModel, type AiStatus } from "@/lib/ai/ondevice";
+import { modeLabel, normalizeRecommendationMode, RECOMMENDATION_MODES } from "@/lib/ai/modes";
+import { cn } from "@/lib/utils";
 import { useFelt } from "@/lib/felt/store";
 import { formatClock } from "@/lib/felt/units";
 import { onDeviceAiStatus } from "./ai-status";
@@ -26,7 +28,10 @@ const AI_CONFIG_LABEL: Record<string, string> = {
 /** What the platform actually said, model name included, so a report is actionable. */
 function AiDiagnostics({ status }: { status: AiStatus }) {
   const rows: { label: string; value: string }[] = [
-    { label: "Client", value: status.config ? (AI_CONFIG_LABEL[status.config] ?? status.config) : "—" },
+    {
+      label: "Client",
+      value: status.config ? (AI_CONFIG_LABEL[status.config] ?? status.config) : "—",
+    },
     { label: "Base model", value: status.model ?? "not reported by the SDK" },
     { label: "Preview fast", value: status.previewFast ? "ready" : "not ready" },
     { label: "Stable fallback", value: status.stableAvailable ? "ready" : "not ready" },
@@ -51,6 +56,8 @@ function AiDiagnostics({ status }: { status: AiStatus }) {
 export function SettingsSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const aiEnabled = useFelt((s) => s.aiEnabled);
   const setAiEnabled = useFelt((s) => s.setAiEnabled);
+  const recommendationMode = normalizeRecommendationMode(useFelt((s) => s.recommendationMode));
+  const setRecommendationMode = useFelt((s) => s.setRecommendationMode);
   const updates = useFelt((s) => s.updates);
   const [status, setStatus] = useState<AiStatus | null>(null);
   const [downloading, setDownloading] = useState(false);
@@ -122,15 +129,52 @@ export function SettingsSheet({ open, onClose }: { open: boolean; onClose: () =>
           <Toggle
             checked={aiEnabled}
             onChange={setAiEnabled}
-            label="AI note help and advice double-check"
+            label="AI note help and outfit choices"
             hint="Off by default. Runs on this device only, with no account and no API key."
           />
+          <div>
+            <p className="mb-2 text-xs font-medium text-muted">Who chooses the outfit</p>
+            <div role="radiogroup" aria-label="Who chooses the outfit" className="space-y-2">
+              {RECOMMENDATION_MODES.map((item) => {
+                const selected = item.id === recommendationMode;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    onClick={() => setRecommendationMode(item.id)}
+                    className={cn(
+                      "press focus-ring w-full rounded-md border p-3 text-left",
+                      selected ? "border-accent bg-surface-2" : "border-line bg-surface",
+                    )}
+                  >
+                    <span className="flex items-baseline justify-between gap-3">
+                      <span className="text-sm font-medium">{item.label}</span>
+                      <span className="text-xs text-subtle">
+                        {selected ? "Active" : item.summary}
+                      </span>
+                    </span>
+                    <span className="mt-1 block text-xs text-subtle">{item.detail}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <p className="mt-2 text-xs text-subtle">Active: {modeLabel(recommendationMode)}.</p>
+            {!aiEnabled && recommendationMode !== "algorithm" ? (
+              <p className="mt-1 text-xs text-warn">
+                On-device AI is off, so the algorithm chooses until you turn it on.
+              </p>
+            ) : null}
+          </div>
           {aiEnabled ? (
             <div className="space-y-2 text-xs text-subtle">
               <p className="text-sm font-medium text-fg">
                 {status ? AI_STATE_LABEL[status.state] : "Checking what this device offers…"}
               </p>
-              <p>{status ? status.reason : "Asking AICore for the Gemini Nano 4 Fast preview first."}</p>
+              <p>
+                {status ? status.reason : "Asking AICore for the Gemini Nano 4 Fast preview first."}
+              </p>
               {status ? <AiDiagnostics status={status} /> : null}
               {status?.canDownload ? (
                 <Button variant="secondary" disabled={downloading} onClick={() => void download()}>
@@ -144,8 +188,9 @@ export function SettingsSheet({ open, onClose }: { open: boolean; onClose: () =>
                 </Button>
               ) : null}
               <p className="border-t border-line pt-2">
-                When available it rewrites a journal note and comments on the suggestion. The
-                recommendation itself always comes from Felt&apos;s own algorithm.
+                When available it rewrites a journal note and takes the part you chose above:
+                explain, revise, or pick the outfit. Felt still rejects pieces you do not own and
+                outfits that break its safety rules.
               </p>
               <p>Notes are never sent to a server.</p>
               <p>

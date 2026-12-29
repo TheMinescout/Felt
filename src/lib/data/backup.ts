@@ -10,6 +10,11 @@ import {
   type FeelTarget,
 } from "../felt/types.ts";
 import { DEFAULT_REMINDERS, type ReminderPrefs } from "../felt/reminders.ts";
+import {
+  DEFAULT_RECOMMENDATION_MODE,
+  RECOMMENDATION_MODES,
+  type RecommendationMode,
+} from "../ai/modes.ts";
 
 /**
  * What "export" writes and "import" accepts.
@@ -27,6 +32,7 @@ export type BackupData = {
   outings: Outing[];
   reminders: ReminderPrefs;
   aiEnabled: boolean;
+  recommendationMode: RecommendationMode;
 };
 
 export type Backup = {
@@ -128,6 +134,10 @@ const dataSchema = z.object({
   outings: z.array(outingSchema),
   reminders: remindersSchema,
   aiEnabled: z.boolean().default(false),
+  // Missing on exports from before the mode existed: keep the algorithm in charge.
+  recommendationMode: z
+    .enum(RECOMMENDATION_MODES.map((m) => m.id) as [RecommendationMode, ...RecommendationMode[]])
+    .default(DEFAULT_RECOMMENDATION_MODE),
 });
 
 const backupSchema = z.object({
@@ -221,6 +231,7 @@ function browserStoreToBackup(value: unknown): unknown {
       outings: state.outings ?? [],
       reminders: state.reminders ?? DEFAULT_REMINDERS,
       aiEnabled: false,
+      recommendationMode: state.recommendationMode ?? DEFAULT_RECOMMENDATION_MODE,
     },
   };
 }

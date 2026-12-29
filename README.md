@@ -132,13 +132,27 @@ mapping, preview-fast availability, stable fallback, downloadable/downloading,
 and error reporting. Those tests use an injected bridge; they do not prove that a
 particular phone downloads or runs the model.
 
-When a model is available, AI does two narrow things:
+When a model is available, it can rewrite a journal note as one shorter sentence
+and, depending on the recommendation mode, take a larger part in the outfit.
 
-- rewrite a journal note as one shorter sentence;
-- give a second opinion ("AGREE" or "FLAG") on the suggestion.
+### Who chooses the outfit
 
-It never changes the picks, the feel target, or the algorithm. `recommend()` always
-runs first and stays authoritative; a flag is commentary, not a replacement.
+Settings → **On-device AI** also has a three-way selector, saved on the device:
+
+| Mode                | What runs                       | AI can change the outfit?                    |
+| ------------------- | ------------------------------- | -------------------------------------------- |
+| Algorithm-led       | `recommend()`                   | No. AI may only comment ("AGREE"/"FLAG").    |
+| AI-assisted         | `recommend()` first, then Gemini Nano | Yes, with a validated revision.         |
+| AI-led              | Gemini Nano chooses, Felt validates | Yes, it is the chooser.                  |
+
+`src/lib/ai/outfit.ts` builds the prompt from the closet, the forecast across the
+selected wear window, the learned summary, and only the journal notes that
+resemble the air. The reply is parsed as `{"ids": [...], "reason": "..."}` and
+checked before it is shown: unknown or duplicate ids, an uncovered torso, bottom,
+or feet, and a missing shell, head, or hands the conditions call for are all
+rejected. A rejection, an unavailable model, or an error leaves `recommend()`'s
+outfit on screen with a plain explanation. The mode lives in the Zustand store
+and is carried by export/import.
 
 ## The Android app
 

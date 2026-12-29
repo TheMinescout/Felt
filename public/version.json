@@ -1,13 +1,13 @@
 {
   "app": "felt",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "releasedAt": "2026-12-29",
   "notes": [
-    "Exclude any single outfit from recommendations without losing it from the journal.",
-    "Notes get keyword tags and a plain summary, with optional on-device AI help.",
-    "Weather windows (morning, midday, afternoon, evening, all day) follow your local clock.",
-    "Felt checks this file on launch and explains when a newer APK is available."
+    "Choose who picks the outfit: Felt's algorithm (default), AI-assisted, or AI-led.",
+    "Gemini Nano can now revise or choose an outfit from your real closet, weather, and notes.",
+    "Felt validates every AI outfit and falls back to the algorithm with a clear reason.",
+    "The mode is saved on the device and can be changed at any time in Settings."
   ],
   "apkUrl": "https://github.com/TheMinescout/Felt/raw/main/apk/felt-debug.apk",
-  "releaseUrl": "https://github.com/TheMinescout/Felt/releases/tag/v1.1.0"
+  "releaseUrl": "https://github.com/TheMinescout/Felt/releases/tag/v1.2.0"
 }

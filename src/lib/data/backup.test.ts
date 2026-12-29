@@ -65,6 +65,7 @@ const outing: Outing = {
 
 const data: BackupData = {
   aiEnabled: false,
+  recommendationMode: "algorithm",
   units: "metric",
   feelTarget: "warmer",
   garments: [tee, coat],
@@ -92,6 +93,7 @@ describe("buildBackup", () => {
       "feelTarget",
       "garments",
       "outings",
+      "recommendationMode",
       "reminders",
       "units",
     ]);
