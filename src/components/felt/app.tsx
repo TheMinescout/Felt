@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Settings2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useFelt } from "@/lib/felt/store";
 import type { Units } from "@/lib/felt/types";
@@ -9,7 +10,10 @@ import { useReminderRuntime, useResubscribeListener } from "@/lib/push/local";
 import { useNativeShell } from "@/lib/native/shell";
 import { useNativeReminderReconcile } from "@/lib/reminders/runtime";
 import { ReminderBell } from "./reminders";
+import { SettingsSheet } from "./settings";
 import { Today } from "./today";
+import { UpdatePrompt } from "./update-prompt";
+import { useUpdateCheck } from "./updates";
 
 type Tab = "today" | "journal" | "closet" | "advice";
 
@@ -40,6 +44,8 @@ function clearReminderParams(): void {
 
 export function FeltApp() {
   const [tab, setTab] = useState<Tab>(() => tabFromUrl() ?? "today");
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
   const units = useFelt((s) => s.units);
   const setUnits = useFelt((s) => s.setUnits);
 
@@ -47,9 +53,10 @@ export function FeltApp() {
   useNativeReminderReconcile();
   useResubscribeListener();
   useNativeShell({ tab, onSelectTab: setTab, canGoBack: tab !== "today" });
+  useUpdateCheck(hydrated);
 
   useEffect(() => {
-    void useFelt.persist.rehydrate();
+    void useFelt.persist.rehydrate().then(() => setHydrated(true));
     clearReminderParams();
   }, []);
 
@@ -66,6 +73,14 @@ export function FeltApp() {
               Felt
             </button>
             <div className="flex items-center gap-2">
+              <button
+                type="button"
+                aria-label="Settings"
+                onClick={() => setSettingsOpen(true)}
+                className="press focus-ring flex min-h-11 min-w-11 items-center justify-center rounded-md text-muted"
+              >
+                <Settings2 aria-hidden size={20} />
+              </button>
               <UnitsToggle units={units} onChange={setUnits} />
               <ReminderBell onOpenJournal={() => setTab("journal")} />
             </div>
@@ -106,6 +121,8 @@ export function FeltApp() {
           {tab === "advice" ? <Advise /> : null}
         </div>
       </main>
+      <UpdatePrompt onOpenSettings={() => setSettingsOpen(true)} />
+      <SettingsSheet open={settingsOpen} onClose={() => setSettingsOpen(false)} />
     </div>
   );
 }

@@ -1,7 +1,8 @@
 import { recommend } from "@/lib/felt/recommend";
 import { useFelt } from "@/lib/felt/store";
 import { cn } from "@/lib/utils";
-import { usePeriodNow } from "./now";
+import { weatherForWindow, windowForecast } from "@/lib/felt/windows";
+import { usePeriodNow, useWindowNow } from "./now";
 import { Panel } from "./ui";
 
 const CONFIDENCE: Record<"early" | "fair" | "solid", string> = {
@@ -27,9 +28,18 @@ export function Suggestion({
   const feel = useFelt((s) => s.feelTarget);
   const units = useFelt((s) => s.units);
   const period = usePeriodNow();
+  const now = useWindowNow();
 
   if (!weather || garments.length === 0) return null;
-  const advice = recommend({ garments, outings, weather, feel, units, period });
+  const forecast = now ? windowForecast(weather, period, now) : null;
+  const advice = recommend({
+    garments,
+    outings,
+    weather: forecast ? weatherForWindow(weather, forecast) : weather,
+    feel,
+    units,
+    period,
+  });
 
   return (
     <Panel className={cn("space-y-2", className)}>

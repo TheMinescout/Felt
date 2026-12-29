@@ -23,6 +23,7 @@ export type Warmth = (typeof WARMTHS)[number]["id"];
 
 export const PERIODS = [
   { id: "morning", label: "Morning" },
+  { id: "midday", label: "Midday" },
   { id: "afternoon", label: "Afternoon" },
   { id: "evening", label: "Evening" },
   { id: "all-day", label: "All day" },
@@ -60,6 +61,22 @@ export type Garment = {
   createdAt: string;
 };
 
+/** One hour of the forecast, kept so a window can be judged across its hours. */
+export type HourlyPoint = {
+  /** ISO instant. Local clock time is derived from it, never stored as text. */
+  at: string;
+  tempC: number | null;
+  feelsC: number | null;
+  humidity: number | null;
+  precipMm: number | null;
+  precipChance: number | null;
+  windKmh: number | null;
+  gustKmh: number | null;
+  uv: number | null;
+  cloud: number | null;
+  code: number | null;
+};
+
 export type Weather = {
   source: "location" | "city" | "manual";
   place: string;
@@ -81,6 +98,9 @@ export type Weather = {
   tempMaxC: number | null;
   code: number | null;
   condition: string;
+  /** Absent on hand-entered readings and on readings stored before windows existed. */
+  hourly?: HourlyPoint[];
+  timezone?: string | null;
 };
 
 export type Outing = {
@@ -92,6 +112,11 @@ export type Outing = {
   weather: Weather | null;
   comfort: Comfort | null;
   note: string;
+  /**
+   * Whether this outing is evidence for recommendations. Independent from the
+   * journal entry itself: excluding never deletes or hides the record.
+   */
+  includeInLearning: boolean;
   createdAt: string;
 };
 

@@ -3,12 +3,20 @@ import { Button } from "@/components/ui/button";
 import { recommend, summarize } from "@/lib/felt/recommend";
 import { useFelt } from "@/lib/felt/store";
 import { FEELS, type FeelTarget, type Period } from "@/lib/felt/types";
-import { formatShortDay, localDate } from "@/lib/felt/units";
+import { formatShortDay, formatTemp, formatWind, localDate } from "@/lib/felt/units";
+import { defaultWindowAt, windowForecast, weatherForWindow } from "@/lib/felt/windows";
+import { learningOutings } from "@/lib/felt/learning";
 import { useAir } from "./air";
-import { useClientNow, usePeriodNow } from "./now";
-import { CitySearch } from "./weather-panel";
-import { ChoiceRow, Panel, PeriodPicker } from "./ui";
-import { QuietAction, WeatherFacts } from "./weather-panel";
+import { AdviceReviewCard } from "./advice-review";
+import { useClientNow, useWindowNow } from "./now";
+import {
+  CitySearch,
+  QuietAction,
+  WeatherFacts,
+  WindowPicker,
+  WindowSummary,
+} from "./weather-panel";
+import { ChoiceRow, Panel } from "./ui";
 
 const CONFIDENCE: Record<"early" | "fair" | "solid", string> = {
   early: "Early read",
@@ -18,7 +26,8 @@ const CONFIDENCE: Record<"early" | "fair" | "solid", string> = {
 
 export function Advise() {
   const now = useClientNow();
-  const clockPeriod = usePeriodNow();
+  const clock = useWindowNow();
+  const clockPeriod = clock ? defaultWindowAt(clock) : "all-day";
   const [period, setPeriod] = useState<Period | null>(null);
   const [searching, setSearching] = useState(false);
   const activePeriod = period ?? clockPeriod;
@@ -30,9 +39,13 @@ export function Advise() {
   const weather = useFelt((s) => s.lastWeather);
   const air = useAir();
   const summary = summarize(garments, outings, units);
-  const advice = weather
-    ? recommend({ garments, outings, weather, feel, units, period: activePeriod })
+  const forecast = weather && clock ? windowForecast(weather, activePeriod, clock) : null;
+  // Advice is judged on the hours still ahead in the chosen window.
+  const windowAir = weather && forecast ? weatherForWindow(weather, forecast) : weather;
+  const advice = windowAir
+    ? recommend({ garments, outings, weather: windowAir, feel, units, period: activePeriod })
     : null;
+  const learned = learningOutings(outings);
   const todayIso = now ? localDate(now) : null;
   const weatherDay = weather ? localDate(new Date(weather.observedAt)) : null;
 
@@ -53,11 +66,12 @@ export function Advise() {
           onChange={setFeel}
         />
 
-        <PeriodPicker value={activePeriod} onChange={setPeriod} />
+        <WindowPicker value={activePeriod} onChange={setPeriod} now={clock} disablePast />
 
         {weather ? (
           <Panel className="space-y-4">
             <WeatherFacts weather={weather} units={units} now={now} />
+            <WindowSummary weather={weather} period={activePeriod} units={units} now={clock} />
             {todayIso && weatherDay && weatherDay !== todayIso ? (
               <p className="text-sm text-muted">
                 This reading is from {formatShortDay(weatherDay)}, not today.
@@ -127,6 +141,14 @@ export function Advise() {
                 {gap}
               </p>
             ))}
+            <AdviceReviewCard
+              advice={advice}
+              feel={feel}
+              period={activePeriod}
+              weatherLine={`${formatTemp(windowAir?.tempC ?? null, units)}, ${formatWind(windowAir?.windKmh ?? null, units)}, ${windowAir?.condition ?? "Unknown"}`}
+              learnedDays={learned.filter((outing) => outing.comfort).length}
+              excludedDays={outings.length - learned.length}
+            />
           </Panel>
         ) : null}
       </div>

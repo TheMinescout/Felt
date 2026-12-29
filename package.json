@@ -1,5 +1,6 @@
 {
   "name": "app-builder-workspace",
+  "version": "1.1.0",
   "private": true,
   "sideEffects": false,
   "type": "module",
@@ -16,15 +17,16 @@
     "preview:stop": "node scripts/preview.mjs stop",
     "typecheck": "tsc --noEmit",
     "check:auth": "node scripts/check-auth-invariant.mjs",
-    "test": "node --experimental-strip-types --test src/lib/app-data/app-data.test.ts src/lib/app-data/readiness-schedule.test.ts src/lib/auth/gate-identity.test.ts src/lib/auth/sign-in-gate.test.ts src/lib/preview-path-prefix.test.ts src/lib/felt/reminders.test.ts src/lib/felt/freshness.test.ts src/lib/felt/recommend.test.ts src/lib/data/backup.test.ts src/lib/push/deliver.server.test.ts src/lib/push/schedule.test.ts && node --test 'scripts/**/*.test.mjs'",
+    "test": "node --experimental-strip-types --test src/lib/app-data/app-data.test.ts src/lib/app-data/readiness-schedule.test.ts src/lib/auth/gate-identity.test.ts src/lib/auth/sign-in-gate.test.ts src/lib/preview-path-prefix.test.ts src/lib/felt/reminders.test.ts src/lib/felt/freshness.test.ts src/lib/felt/recommend.test.ts src/lib/felt/learning.test.ts src/lib/felt/notes.test.ts src/lib/felt/windows.test.ts src/lib/ai/ondevice.test.ts src/lib/updates/version.test.ts src/lib/updates/check.test.ts src/lib/data/backup.test.ts src/lib/push/deliver.server.test.ts src/lib/push/schedule.test.ts && node --test 'scripts/**/*.test.mjs'",
     "lint": "eslint .",
     "format": "prettier --write .",
     "icons": "node scripts/make-icons.mjs",
     "push:keys": "node scripts/push-keys.mjs",
     "build:android": "node scripts/with-app-env.mjs vite build --config vite.config.native.ts && node scripts/spa-index.mjs",
     "icons:android": "node scripts/make-android-icons.mjs",
-    "android:sync": "npm run build:android && npx cap sync android",
-    "android:apk": "npm run android:sync && cd android && ./gradlew assembleDebug"
+    "android:sync": "npm run version:sync && npm run build:android && npx cap sync android",
+    "android:apk": "npm run android:sync && cd android && ./gradlew assembleDebug",
+    "version:sync": "node scripts/sync-version.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^9.2.1",

@@ -22,8 +22,11 @@ suites pass. Do not "fix" them by deleting the assertions; run the app suites
 directly when you need a green signal:
 
 ```sh
-node --experimental-strip-types --test src/lib/push/*.test.ts src/lib/felt/*.test.ts
+node --experimental-strip-types --test src/lib/push/*.test.ts src/lib/felt/*.test.ts src/lib/ai/*.test.ts src/lib/updates/*.test.ts
 ```
+
+Modules that the `node --test` suites import must use relative imports with an
+explicit `.ts` extension (`../felt/notes.ts`); the `@/` alias is Vite-only.
 
 ## Android shell
 
@@ -43,6 +46,13 @@ node --experimental-strip-types --test src/lib/push/*.test.ts src/lib/felt/*.tes
 - Build chain: `npm run build:android` (SPA via `vite.config.native.ts`) →
   `scripts/spa-index.mjs` (Capacitor needs `index.html`, TanStack emits
   `_shell.html`) → `npx cap sync android` → `./gradlew assembleDebug`.
+- On-device AI: `android/app/src/main/java/app/felt/journal/OnDeviceAiPlugin.java`
+  wraps ML Kit's GenAI Prompt API (`com.google.mlkit:genai-prompt`, Gemini Nano
+  through AICore) and is registered in `MainActivity` before the WebView loads.
+  `src/lib/ai/ondevice.ts` is the only caller; availability is decided by the
+  device (`FeatureStatus`), and the deterministic path is used otherwise. This is
+  the only native dependency that is not a Capacitor plugin; it makes no network
+  call and needs no key.
 - Icons and splash are generated, not hand-drawn: `scripts/icon-render.mjs` holds
   the mark, `make-icons.mjs` writes `public/`, `make-android-icons.mjs` writes
   `android/.../res/`. Touch the renderer, then re-run both.
@@ -50,10 +60,31 @@ node --experimental-strip-types --test src/lib/push/*.test.ts src/lib/felt/*.tes
   without a toolchain. It is a generated artifact: re-run `npm run android:apk`
   and copy the result there whenever the web source changes, otherwise the file
   in the repo drifts from the code.
+- `android/local.properties` points Gradle at the SDK and is gitignored: it is a
+  machine path, not project configuration.
 - `android/` is committed. The installed SDK is `platforms;android-37.0` /
   `build-tools;37.0.0` (Capacitor 9 templates target SDK 37); `sdkmanager` calls
   it `android-37.0`, and `android/local.properties` holds the SDK path on this
   machine.
+
+## Notes, weather windows, versions
+
+- `src/lib/felt/learning.ts` is the one rule for "does this outing count?": a
+  missing `includeInLearning` means yes, so entries from older installs keep
+  their behaviour. Journal presence and learning eligibility are separate;
+  nothing in `recommend()` or `summarize()` reads raw `outings` any more.
+- `src/lib/felt/notes.ts` — deterministic keywords and a one-line reading.
+  `src/lib/ai/*` — prompt text, response parsing, and the injectable
+  on-device bridge, so the fallbacks are tested without a model or a device.
+- `src/lib/felt/windows.ts` — wall-clock windows (7–10, 10–12, 12–17, 17–22, all
+  day 7–22). Active windows start at the current time, future ones use their full
+  span, past ones return `null`. Hourly points are matched by absolute instant
+  (`timeformat=unixtime` from Open-Meteo), which is what keeps DST correct.
+- `package.json` is the version source: `vite.config*.ts` injects it as
+  `__APP_VERSION__`, `npm run version:sync` writes the Android versionName, and
+  `scripts/version-sync.test.mjs` checks `public/version.json` and `CHANGELOG.md`
+  agree. The app checks that manifest on GitHub at most every twelve hours and
+  stores the dismissed version in the Zustand store.
 
 ## Database
 

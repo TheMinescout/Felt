@@ -59,10 +59,12 @@ const outing: Outing = {
   weather,
   comfort: "right",
   note: "Rain held off.",
+  includeInLearning: true,
   createdAt: "2026-12-24T15:05:00.000Z",
 };
 
 const data: BackupData = {
+  aiEnabled: false,
   units: "metric",
   feelTarget: "warmer",
   garments: [tee, coat],
@@ -85,7 +87,14 @@ describe("buildBackup", () => {
   it("carries only the journal, closet and settings", () => {
     const backup = buildBackup(data) as unknown as Record<string, unknown>;
     const keys = Object.keys(backup.data as Record<string, unknown>).sort();
-    assert.deepEqual(keys, ["feelTarget", "garments", "outings", "reminders", "units"]);
+    assert.deepEqual(keys, [
+      "aiEnabled",
+      "feelTarget",
+      "garments",
+      "outings",
+      "reminders",
+      "units",
+    ]);
   });
 
   it("names the file after the day it was written", () => {
