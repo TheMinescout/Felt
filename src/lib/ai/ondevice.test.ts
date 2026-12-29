@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   aiStatusFromNative,
   detectOnDeviceAi,
+  downloadOnDeviceModel,
   reviewAdviceOnDevice,
   summarizeNoteOnDevice,
   type AiDeps,
@@ -46,7 +47,7 @@ describe("aiStatusFromNative", () => {
     const downloadable = aiStatusFromNative({ available: false, status: 1 }, "android");
     assert.equal(downloadable.usable, false);
     assert.equal(downloadable.state, "downloadable");
-    assert.match(downloadable.reason, /not ready/);
+    assert.match(downloadable.reason, /not downloaded yet/);
 
     const missing = aiStatusFromNative({ available: false, status: 0 }, "android");
     assert.equal(missing.state, "unavailable");
@@ -177,5 +178,197 @@ describe("reviewAdviceOnDevice", () => {
       native: fakeNative({ availability: async () => ({ available: false, status: 0 }) }),
     });
     assert.equal(result.ok, false);
+  });
+});
+
+describe("Gemini Nano 4 Fast (PREVIEW + FAST)", () => {
+  const previewFast = (overrides: Partial<Parameters<typeof aiStatusFromNative>[0]> = {}) => {
+    const base = {
+      available: true,
+      status: 3,
+      state: "available" as const,
+      config: "preview-fast" as const,
+      model: "nano-v4-fast",
+      engine: "Gemini Nano 4 Fast (preview)",
+      previewFast: { status: 3, state: "available" as const, model: "nano-v4-fast" },
+      stable: { status: 0, state: "unavailable" as const, model: null },
+      ...overrides,
+    };
+    return aiStatusFromNative(base, "android");
+  };
+
+  it("reports the configured client and the SDK's base model name", () => {
+    const status = previewFast();
+    assert.equal(status.usable, true);
+    assert.equal(status.state, "available");
+    assert.equal(status.config, "preview-fast");
+    assert.equal(status.previewFast, true);
+    assert.equal(status.model, "nano-v4-fast");
+    assert.equal(status.stableAvailable, false);
+    assert.match(status.reason, /Gemini Nano 4 Fast/);
+    assert.match(status.reason, /nano-v4-fast/);
+  });
+
+  it("never claims the preview model from the stable client", () => {
+    const status = previewFast({
+      config: "stable-default",
+      model: "nano-v3",
+      engine: "Gemini Nano (Android AICore)",
+      previewFast: { status: 0, state: "unavailable", model: null },
+      stable: { status: 3, state: "available", model: "nano-v3" },
+    });
+    assert.equal(status.usable, true);
+    assert.equal(status.config, "stable-default");
+    assert.equal(status.previewFast, false);
+    assert.equal(status.stableAvailable, true);
+    assert.equal(status.model, "nano-v3");
+    assert.match(status.reason, /preview is not available/);
+  });
+
+  it("offers a download when the preview model is supported but absent", () => {
+    const status = previewFast({
+      available: false,
+      status: 1,
+      state: "downloadable",
+      model: null,
+      previewFast: { status: 1, state: "downloadable", model: null },
+      stable: { status: 0, state: "unavailable", model: null },
+    });
+    assert.equal(status.usable, false);
+    assert.equal(status.state, "downloadable");
+    assert.equal(status.canDownload, true);
+    assert.match(status.reason, /not downloaded yet/);
+  });
+
+  it("reports a download in progress without using it", () => {
+    const status = previewFast({
+      available: false,
+      status: 2,
+      state: "downloading",
+      previewFast: { status: 2, state: "downloading" },
+    });
+    assert.equal(status.usable, false);
+    assert.equal(status.state, "downloading");
+    assert.equal(status.canDownload, false);
+    assert.match(status.reason, /downloading/);
+  });
+
+  it("keeps an exception distinct from a missing model", () => {
+    const failed = aiStatusFromNative(
+      { available: false, status: -1, state: "error", reason: "AICore is busy." },
+      "android",
+    );
+    assert.equal(failed.state, "error");
+    assert.equal(failed.usable, false);
+    assert.match(failed.reason, /AICore is busy/);
+
+    const noAnswer = aiStatusFromNative({ available: false }, "android");
+    assert.equal(noAnswer.state, "error");
+  });
+
+  it("maps every ML Kit status, and keeps an explicit state when given", () => {
+    const stateOf = (status: number) =>
+      aiStatusFromNative({ available: status === 3, status, config: "preview-fast" }, "android").state;
+    assert.equal(stateOf(3), "available");
+    assert.equal(stateOf(2), "downloading");
+    assert.equal(stateOf(1), "downloadable");
+    assert.equal(stateOf(0), "unavailable");
+    assert.equal(
+      aiStatusFromNative(
+        { available: false, status: 0, state: "unavailable", reason: "No AICore here." },
+        "android",
+      ).reason,
+      "No AICore here.",
+    );
+  });
+
+  it("reports a device with neither client as unavailable, not as an error", () => {
+    const status = previewFast({
+      available: false,
+      status: 0,
+      state: "unavailable",
+      reason: undefined,
+      previewFast: { status: 0, state: "unavailable" },
+      stable: { status: 0, state: "unavailable" },
+    });
+    assert.equal(status.state, "unavailable");
+    assert.match(status.reason, /does not offer/);
+  });
+});
+
+describe("detectOnDeviceAi on a preview device", () => {
+  it("passes the whole native answer through", async () => {
+    const status = await detectOnDeviceAi({
+      platform: "android",
+      native: fakeNative({
+        availability: async () => ({
+          available: true,
+          status: 3,
+          state: "available",
+          config: "preview-fast",
+          model: "nano-v4-fast",
+          engine: "Gemini Nano 4 Fast (preview)",
+        }),
+      }),
+    });
+    assert.equal(status.usable, true);
+    assert.equal(status.previewFast, true);
+    assert.equal(status.model, "nano-v4-fast");
+  });
+
+  it("keeps a bridge exception as an error with its own message", async () => {
+    const status = await detectOnDeviceAi({
+      platform: "android",
+      native: fakeNative({
+        availability: async () => {
+          throw new Error("AICore is not ready");
+        },
+      }),
+    });
+    assert.equal(status.state, "error");
+    assert.match(status.reason, /AICore is not ready/);
+  });
+});
+
+describe("downloadOnDeviceModel", () => {
+  it("starts only on an explicit call, and reports what happened", async () => {
+    let called = 0;
+    const result = await downloadOnDeviceModel({
+      platform: "android",
+      native: fakeNative({
+        download: async () => {
+          called += 1;
+          return { started: true };
+        },
+      }),
+    });
+    assert.equal(result.ok, true);
+    assert.equal(called, 1);
+    assert.match(result.reason, /started/);
+  });
+
+  it("explains a bridge without a download action", async () => {
+    const result = await downloadOnDeviceModel({ platform: "android", native: fakeNative() });
+    assert.equal(result.ok, false);
+    assert.match(result.reason, /AICore app/);
+  });
+
+  it("surfaces a failed download", async () => {
+    const result = await downloadOnDeviceModel({
+      platform: "android",
+      native: fakeNative({
+        download: async () => {
+          throw new Error("no network");
+        },
+      }),
+    });
+    assert.equal(result.ok, false);
+    assert.match(result.reason, /no network/);
+  });
+
+  it("does nothing outside the Android app", async () => {
+    const result = await downloadOnDeviceModel({ platform: "web", native: null });
+    assert.equal(result.ok, false);
+    assert.match(result.reason, /Android app/);
   });
 });

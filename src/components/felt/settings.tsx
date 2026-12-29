@@ -1,13 +1,47 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { APP_VERSION } from "@/lib/app-version";
-import type { AiStatus } from "@/lib/ai/ondevice";
+import { downloadOnDeviceModel, type AiStatus } from "@/lib/ai/ondevice";
 import { useFelt } from "@/lib/felt/store";
 import { formatClock } from "@/lib/felt/units";
 import { onDeviceAiStatus } from "./ai-status";
 import { DownloadLinks, ReleaseNotes } from "./update-prompt";
 import { runUpdateCheck } from "./updates";
 import { Panel, Toggle } from "./ui";
+
+const AI_STATE_LABEL: Record<AiStatus["state"], string> = {
+  available: "Ready on this device",
+  downloadable: "Supported, not downloaded",
+  downloading: "Downloading",
+  unavailable: "Not available on this device",
+  unsupported: "Not available here",
+  error: "The check did not finish",
+};
+
+const AI_CONFIG_LABEL: Record<string, string> = {
+  "preview-fast": "Gemini Nano 4 Fast (PREVIEW + FAST)",
+  "stable-default": "Stable Gemini Nano (STABLE + FULL)",
+};
+
+/** What the platform actually said, model name included, so a report is actionable. */
+function AiDiagnostics({ status }: { status: AiStatus }) {
+  const rows: { label: string; value: string }[] = [
+    { label: "Client", value: status.config ? (AI_CONFIG_LABEL[status.config] ?? status.config) : "—" },
+    { label: "Base model", value: status.model ?? "not reported by the SDK" },
+    { label: "Preview fast", value: status.previewFast ? "ready" : "not ready" },
+    { label: "Stable fallback", value: status.stableAvailable ? "ready" : "not ready" },
+  ];
+  return (
+    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
+      {rows.map((row) => (
+        <div key={row.label} className="contents">
+          <dt>{row.label}</dt>
+          <dd className="truncate text-fg">{row.value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
 
 /**
  * Settings holds the two opt-in facilities the release adds: on-device AI and
@@ -19,6 +53,8 @@ export function SettingsSheet({ open, onClose }: { open: boolean; onClose: () =>
   const setAiEnabled = useFelt((s) => s.setAiEnabled);
   const updates = useFelt((s) => s.updates);
   const [status, setStatus] = useState<AiStatus | null>(null);
+  const [downloading, setDownloading] = useState(false);
+  const [downloadMessage, setDownloadMessage] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
   const [checked, setChecked] = useState<string | null>(null);
 
@@ -34,7 +70,10 @@ export function SettingsSheet({ open, onClose }: { open: boolean; onClose: () =>
   }, [open, aiEnabled]);
 
   useEffect(() => {
-    if (!open) setChecked(null);
+    if (!open) {
+      setChecked(null);
+      setDownloadMessage(null);
+    }
   }, [open]);
 
   if (!open) return null;
@@ -44,6 +83,20 @@ export function SettingsSheet({ open, onClose }: { open: boolean; onClose: () =>
     const result = await runUpdateCheck();
     setChecking(false);
     setChecked(result.message);
+  }
+
+  async function refreshAi() {
+    const next = await onDeviceAiStatus(true);
+    setStatus(next);
+    return next;
+  }
+
+  async function download() {
+    setDownloading(true);
+    const result = await downloadOnDeviceModel();
+    setDownloadMessage(result.reason);
+    await refreshAi();
+    setDownloading(false);
   }
 
   const latest = updates.latest;
@@ -73,13 +126,32 @@ export function SettingsSheet({ open, onClose }: { open: boolean; onClose: () =>
             hint="Off by default. Runs on this device only, with no account and no API key."
           />
           {aiEnabled ? (
-            <div className="space-y-1 text-xs text-subtle">
-              <p>{status ? status.reason : "Checking what this device offers..."}</p>
-              <p>
+            <div className="space-y-2 text-xs text-subtle">
+              <p className="text-sm font-medium text-fg">
+                {status ? AI_STATE_LABEL[status.state] : "Checking what this device offers…"}
+              </p>
+              <p>{status ? status.reason : "Asking AICore for the Gemini Nano 4 Fast preview first."}</p>
+              {status ? <AiDiagnostics status={status} /> : null}
+              {status?.canDownload ? (
+                <Button variant="secondary" disabled={downloading} onClick={() => void download()}>
+                  {downloading ? "Starting download" : "Download the on-device model"}
+                </Button>
+              ) : null}
+              {downloadMessage ? <p className="text-muted">{downloadMessage}</p> : null}
+              {status && status.state !== "available" ? (
+                <Button variant="ghost" onClick={() => void refreshAi()}>
+                  Check again
+                </Button>
+              ) : null}
+              <p className="border-t border-line pt-2">
                 When available it rewrites a journal note and comments on the suggestion. The
                 recommendation itself always comes from Felt&apos;s own algorithm.
               </p>
               <p>Notes are never sent to a server.</p>
+              <p>
+                Needs Android with AICore. Gemini Nano 4 Fast is a PREVIEW model, so it is only
+                present on devices enrolled in the AICore Developer Preview.
+              </p>
             </div>
           ) : (
             <p className="text-xs text-subtle">
