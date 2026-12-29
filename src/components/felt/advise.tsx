@@ -1,8 +1,16 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { recommend, summarize } from "@/lib/felt/recommend";
+import { summarize } from "@/lib/felt/recommend";
 import { useFelt } from "@/lib/felt/store";
-import { FEELS, type FeelTarget } from "@/lib/felt/types";
+import {
+  FEELS,
+  type FeelTarget,
+  type Garment,
+  type Outing,
+  type Period,
+  type Units,
+  type Weather,
+} from "@/lib/felt/types";
 import { formatShortDay, formatTemp, formatWind, localDate } from "@/lib/felt/units";
 import {
   defaultRangeAt,
@@ -12,20 +20,17 @@ import {
   rangeFromPeriod,
   weatherForWindow,
   windowOfRange,
+  type ForecastCore,
   type WearRange,
 } from "@/lib/felt/windows";
 import { learningOutings } from "@/lib/felt/learning";
+import { AiOutfitNote } from "./ai-outfit";
+import { useOutfit } from "./use-outfit";
 import { useAir } from "./air";
 import { AdviceReviewCard } from "./advice-review";
 import { useClientNow, useWindowNow } from "./now";
 import { WearRangePicker } from "./range-picker";
-import {
-  CitySearch,
-  QuietAction,
-  WeatherFacts,
-  WindowPicker,
-  WearSummary,
-} from "./weather-panel";
+import { CitySearch, QuietAction, WeatherFacts, WindowPicker, WearSummary } from "./weather-panel";
 import { ChoiceRow, Panel } from "./ui";
 
 const CONFIDENCE: Record<"early" | "fair" | "solid", string> = {
@@ -53,9 +58,6 @@ export function Advise() {
   const forecast = weather && clock ? rangeForecast(weather, range, clock) : null;
   // Advice is judged on the hours still ahead in the chosen range.
   const windowAir = weather && forecast ? weatherForWindow(weather, forecast) : weather;
-  const advice = windowAir
-    ? recommend({ garments, outings, weather: windowAir, feel, units, period: activePeriod })
-    : null;
   const learned = learningOutings(outings);
   const todayIso = now ? localDate(now) : null;
   const weatherDay = weather ? localDate(new Date(weather.observedAt)) : null;
@@ -138,40 +140,19 @@ export function Advise() {
           </Panel>
         )}
 
-        {advice ? (
-          <Panel className="space-y-3">
-            <div className="flex items-baseline justify-between gap-3">
-              <h2 className="font-display text-xl tracking-tight">{advice.title}</h2>
-              <p className="text-xs text-muted">{CONFIDENCE[advice.confidence]}</p>
-            </div>
-            <p className="text-sm text-muted">{advice.detail}</p>
-            {advice.picks.length > 0 ? (
-              <ul className="border-t border-line">
-                {advice.picks.map((pick) => (
-                  <li
-                    key={pick.id}
-                    className="flex items-baseline justify-between gap-3 border-b border-line py-3"
-                  >
-                    <span className="font-medium">{pick.name}</span>
-                    <span className="text-sm text-muted">{pick.category}</span>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-            {advice.gaps.map((gap) => (
-              <p key={gap} className="text-sm text-muted">
-                {gap}
-              </p>
-            ))}
-            <AdviceReviewCard
-              advice={advice}
-              feel={feel}
-              period={windowOfRange(range) ?? rangeClock(range)}
-              weatherLine={`${formatTemp(windowAir?.tempC ?? null, units)}, ${formatWind(windowAir?.windKmh ?? null, units)}, ${windowAir?.condition ?? "Unknown"}`}
-              learnedDays={learned.filter((outing) => outing.comfort).length}
-              excludedDays={outings.length - learned.length}
-            />
-          </Panel>
+        {windowAir ? (
+          <AdvicePanel
+            garments={garments}
+            outings={outings}
+            weather={windowAir}
+            feel={feel}
+            units={units}
+            period={activePeriod}
+            forecast={forecast}
+            rangeLabel={windowOfRange(range) ?? rangeClock(range)}
+            learnedDays={learned.filter((outing) => outing.comfort).length}
+            excludedDays={outings.length - learned.length}
+          />
         ) : null}
       </div>
 
@@ -186,5 +167,82 @@ export function Advise() {
         </section>
       </div>
     </div>
+  );
+}
+
+/**
+ * The advice panel asks for the outfit once and shows whichever authority the
+ * user picked. The algorithm's outfit is already on screen while AI thinks, so
+ * there is never a blank or invalid recommendation.
+ */
+function AdvicePanel({
+  garments,
+  outings,
+  weather,
+  feel,
+  units,
+  period,
+  forecast,
+  rangeLabel,
+  learnedDays,
+  excludedDays,
+}: {
+  garments: Garment[];
+  outings: Outing[];
+  weather: Weather;
+  feel: FeelTarget;
+  units: Units;
+  period: Period;
+  forecast: ForecastCore | null;
+  rangeLabel: string;
+  learnedDays: number;
+  excludedDays: number;
+}) {
+  const { advice, ai, mode } = useOutfit({
+    garments,
+    outings,
+    weather,
+    feel,
+    units,
+    period,
+    forecast,
+  });
+
+  return (
+    <Panel className="space-y-3">
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="font-display text-xl tracking-tight">{advice.title}</h2>
+        <p className="text-xs text-muted">{CONFIDENCE[advice.confidence]}</p>
+      </div>
+      <p className="text-sm text-muted">{advice.detail}</p>
+      {advice.picks.length > 0 ? (
+        <ul className="border-t border-line">
+          {advice.picks.map((pick) => (
+            <li
+              key={pick.id}
+              className="flex items-baseline justify-between gap-3 border-b border-line py-3"
+            >
+              <span className="font-medium">{pick.name}</span>
+              <span className="text-sm text-muted">{pick.category}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {advice.gaps.map((gap) => (
+        <p key={gap} className="text-sm text-muted">
+          {gap}
+        </p>
+      ))}
+      <AiOutfitNote ai={ai} />
+      <AdviceReviewCard
+        mode={mode}
+        advice={advice}
+        feel={feel}
+        period={rangeLabel}
+        weatherLine={`${formatTemp(weather.tempC, units)}, ${formatWind(weather.windKmh, units)}, ${weather.condition}`}
+        learnedDays={learnedDays}
+        excludedDays={excludedDays}
+      />
+    </Panel>
   );
 }

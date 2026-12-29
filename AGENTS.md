@@ -84,6 +84,14 @@ explicit `.ts` extension (`../felt/notes.ts`); the `@/` alias is Vite-only.
 - `src/lib/felt/notes.ts` — deterministic keywords and a one-line reading.
   `src/lib/ai/*` — prompt text, response parsing, and the injectable
   on-device bridge, so the fallbacks are tested without a model or a device.
+- `src/lib/ai/modes.ts` — the three recommendation authorities (`algorithm`,
+  default; `assisted`; `led`). `src/lib/ai/outfit.ts` builds the outfit prompt
+  from the closet, the wear-window forecast, the learned summary, and only the
+  journal notes that resemble the air, then parses and validates the reply
+  against the same hard constraints `recommend()` uses. A rejection, an
+  unavailable model, or an error leaves the deterministic outfit on screen with
+  a reason. `src/lib/felt/persist.ts` is the tested upgrade path that keeps the
+  mode across restarts.
 - `src/lib/felt/windows.ts` — wall-clock windows (7–10, 10–12, 12–17, 17–22, all
   day 7–22) and custom `WearRange`s (quarter hours inside 7–22). Active windows
   start at the current time, future ones use their full span, past ones return

@@ -15,6 +15,8 @@ import type {
 import { localDate } from "./units.ts";
 import { DEFAULT_REMINDERS, type ReminderPrefs } from "./reminders.ts";
 import { normalizeOutings } from "./learning.ts";
+import { migrateFeltState } from "./persist.ts";
+import { DEFAULT_RECOMMENDATION_MODE, type RecommendationMode } from "../ai/modes.ts";
 import {
   DEFAULT_UPDATE_STATE,
   type UpdateOutcome,
@@ -38,9 +40,12 @@ type FeltStore = {
   reminders: ReminderPrefs;
   /** Off by default: on-device AI is opt-in and never required. */
   aiEnabled: boolean;
+  /** Who chooses the outfit: the algorithm (default), or on-device AI. */
+  recommendationMode: RecommendationMode;
   updates: UpdateState;
   setReminders: (patch: Partial<ReminderPrefs>) => void;
   setAiEnabled: (enabled: boolean) => void;
+  setRecommendationMode: (mode: RecommendationMode) => void;
   recordUpdateCheck: (input: {
     outcome: UpdateOutcome;
     latest: VersionManifest | null;
@@ -76,6 +81,7 @@ type FeltStore = {
     outings: Outing[];
     reminders: ReminderPrefs;
     aiEnabled?: boolean;
+    recommendationMode?: RecommendationMode;
   }) => void;
 };
 
@@ -113,9 +119,11 @@ export const useFelt = create<FeltStore>()(
       draft: emptyDraft(),
       reminders: DEFAULT_REMINDERS,
       aiEnabled: false,
+      recommendationMode: DEFAULT_RECOMMENDATION_MODE,
       updates: DEFAULT_UPDATE_STATE,
       setReminders: (patch) => set((s) => ({ reminders: { ...s.reminders, ...patch } })),
       setAiEnabled: (aiEnabled) => set({ aiEnabled }),
+      setRecommendationMode: (recommendationMode) => set({ recommendationMode }),
       recordUpdateCheck: ({ outcome, latest, at }) =>
         set((s) => ({
           updates: {
@@ -219,12 +227,13 @@ export const useFelt = create<FeltStore>()(
           outings: normalizeOutings(data.outings),
           reminders: data.reminders,
           aiEnabled: data.aiEnabled ?? s.aiEnabled,
+          recommendationMode: data.recommendationMode ?? s.recommendationMode,
         })),
       removeOuting: (id) => set((s) => ({ outings: s.outings.filter((o) => o.id !== id) })),
     }),
     {
       name: "felt-journal-v1",
-      version: 3,
+      version: 4,
       skipHydration: true,
       storage: createJSONStorage(storage),
       partialize: (s) => ({
@@ -236,19 +245,10 @@ export const useFelt = create<FeltStore>()(
         draft: s.draft,
         reminders: s.reminders,
         aiEnabled: s.aiEnabled,
+        recommendationMode: s.recommendationMode,
         updates: s.updates,
       }),
-      migrate: (persisted, version) => {
-        const state = persisted as Partial<FeltStore>;
-        if (version < 2) state.reminders = DEFAULT_REMINDERS;
-        if (version < 3) {
-          // Journal entries written before this release are included in learning.
-          state.outings = normalizeOutings(state.outings ?? []);
-          state.aiEnabled = false;
-          state.updates = DEFAULT_UPDATE_STATE;
-        }
-        return state as FeltStore;
-      },
+      migrate: (persisted, version) => migrateFeltState(persisted, version) as FeltStore,
     },
   ),
 );

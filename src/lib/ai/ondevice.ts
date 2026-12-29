@@ -30,12 +30,7 @@ import {
  * AICore on this device). Only `available` is treated as usable.
  */
 export type AiState =
-  | "available"
-  | "downloadable"
-  | "downloading"
-  | "unavailable"
-  | "unsupported"
-  | "error";
+  "available" | "downloadable" | "downloading" | "unavailable" | "unsupported" | "error";
 
 export type AiStatus = {
   usable: boolean;
@@ -115,7 +110,9 @@ export function aiStatusFromNative(
   const stableState = probeState(result.stable);
   const stableAvailable = stableState === "available";
   const canDownload =
-    result.downloadable === true || previewState === "downloadable" || stableState === "downloadable";
+    result.downloadable === true ||
+    previewState === "downloadable" ||
+    stableState === "downloadable";
   const common = {
     config,
     model,
@@ -271,7 +268,7 @@ export type AiDeps = {
   native?: Pick<NativeAi, "availability" | "generate" | "download"> | null;
 };
 
-async function generate(prompt: string, overrides: AiDeps): Promise<AiTextResult> {
+export async function generateOnDevice(prompt: string, overrides: AiDeps): Promise<AiTextResult> {
   if (!overrides.enabled) return { ok: false, reason: "On-device AI is turned off." };
   const base = deps();
   const platform = overrides.platform ?? base.platform;
@@ -311,7 +308,7 @@ export async function summarizeNoteOnDevice(
   overrides: AiDeps,
 ): Promise<AiTextResult> {
   if (!note.trim()) return { ok: false, reason: "There is no note to summarize." };
-  return generate(noteSummaryPrompt(note, interpretation), overrides);
+  return generateOnDevice(noteSummaryPrompt(note, interpretation), overrides);
 }
 
 export type AiAdviceReviewResult =
@@ -329,7 +326,7 @@ export async function reviewAdviceOnDevice(
   },
   overrides: AiDeps,
 ): Promise<AiAdviceReviewResult> {
-  const result = await generate(adviceReviewPrompt(input), overrides);
+  const result = await generateOnDevice(adviceReviewPrompt(input), overrides);
   if (!result.ok) return result;
   const review = parseAdviceReview(result.text);
   if (!review) return { ok: false, reason: "The on-device check gave no readable answer." };

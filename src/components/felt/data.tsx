@@ -39,6 +39,7 @@ export function DataCard() {
       outings: state.outings,
       reminders: state.reminders,
       aiEnabled: state.aiEnabled,
+      recommendationMode: state.recommendationMode,
     });
     const result = await saveTextFile(backupFilename(), `${JSON.stringify(backup, null, 2)}\n`);
     setBusy(false);

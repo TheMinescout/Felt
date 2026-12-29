@@ -46,7 +46,8 @@ function feelPhrase(feel: FeelTarget): string {
   return "just right";
 }
 
-function weatherNear(a: Weather, b: Weather): number {
+/** How much a logged day resembles the air being judged, from 0 to 1. */
+export function weatherSimilarity(a: Weather, b: Weather): number {
   const dt = (a.tempC - b.tempC) / 5.5;
   const dw = (a.windKmh - b.windKmh) / 14;
   const dh = (a.humidity - b.humidity) / 28;
@@ -212,6 +213,22 @@ function idealWarmth(tempC: number): number {
   return Math.min(5, Math.max(1, 1 + (28 - tempC) / 7));
 }
 
+/**
+ * The categories an outfit must cover for this air. AI modes are validated
+ * against the same list, so a model can never hand back something the
+ * deterministic engine would call incomplete for the conditions.
+ */
+export function requiredCategories(weather: Weather, feel: FeelTarget, period: Period): Category[] {
+  const temp = adjustedTemp(weather, feel);
+  const cats: Category[] = ["base", "bottom", "feet"];
+  if (temp < 17) cats.push("mid");
+  if (temp < 8 || weather.windKmh >= 28 || likelyWet(weather)) cats.push("shell");
+  const uv = uvFor(weather, period);
+  if (temp < 6 || weather.windKmh >= 36 || uv >= 6) cats.push("head");
+  if (temp < 5 || weather.windKmh >= 34) cats.push("hands");
+  return cats;
+}
+
 function closestWarmth(
   garments: Garment[],
   category: Category,
@@ -236,7 +253,7 @@ function uvFor(weather: Weather, period: Period): number {
   return Math.max(weather.uv, weather.uvMax ?? 0);
 }
 
-function toPicks(ids: string[], garments: Garment[]): AdvicePick[] {
+export function toPicks(ids: string[], garments: Garment[]): AdvicePick[] {
   const byId = new Map(garments.map((g) => [g.id, g]));
   return ids
     .map((id) => byId.get(id))
@@ -248,7 +265,7 @@ function toPicks(ids: string[], garments: Garment[]): AdvicePick[] {
     .map((g) => ({ id: g.id, name: g.name, category: categoryLabel(g.category) }));
 }
 
-function gapsFor(
+export function gapsFor(
   ids: string[],
   garments: Garment[],
   weather: Weather,
@@ -305,7 +322,7 @@ export function recommend(input: {
   );
   const scored = rated
     .map((outing) => {
-      const near = weatherNear(weather, outing.weather);
+      const near = weatherSimilarity(weather, outing.weather);
       const score = near * (0.25 + 0.75 * comfortMatch(outing.comfort, feel));
       return { outing, near, score };
     })
@@ -336,14 +353,8 @@ export function recommend(input: {
     };
   }
 
-  const temp = adjustedTemp(weather, feel);
-  const target = idealWarmth(temp);
-  const cats: Category[] = ["base", "bottom", "feet"];
-  if (temp < 17) cats.push("mid");
-  if (temp < 8 || weather.windKmh >= 28 || likelyWet(weather)) cats.push("shell");
-  const uv = uvFor(weather, period);
-  if (temp < 6 || weather.windKmh >= 36 || uv >= 6) cats.push("head");
-  if (temp < 5 || weather.windKmh >= 34) cats.push("hands");
+  const target = idealWarmth(adjustedTemp(weather, feel));
+  const cats = requiredCategories(weather, feel, period);
   const ids = cats
     .map((category) => closestWarmth(garments, category, target, feel)?.id)
     .filter((id): id is string => Boolean(id));

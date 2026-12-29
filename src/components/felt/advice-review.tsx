@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { AiStatus } from "@/lib/ai/ondevice";
 import { reviewAdviceOnDevice, type AiAdviceReviewResult } from "@/lib/ai/ondevice";
+import type { RecommendationMode } from "@/lib/ai/modes";
 import type { Advice } from "@/lib/felt/recommend";
 import { useFelt } from "@/lib/felt/store";
 import { onDeviceAiStatus } from "./ai-status";
@@ -11,6 +12,7 @@ import { onDeviceAiStatus } from "./ai-status";
  * algorithm's output.
  */
 export function AdviceReviewCard({
+  mode,
   advice,
   feel,
   period,
@@ -18,6 +20,8 @@ export function AdviceReviewCard({
   learnedDays,
   excludedDays,
 }: {
+  /** Only algorithm-led needs a second opinion; AI modes already chose the outfit. */
+  mode: RecommendationMode;
   advice: Advice;
   feel: string;
   period: string;
@@ -53,7 +57,7 @@ export function AdviceReviewCard({
     };
   }, [aiEnabled]);
 
-  if (!aiEnabled || !status) return null;
+  if (mode !== "algorithm" || !aiEnabled || !status) return null;
 
   async function review() {
     setBusy(true);

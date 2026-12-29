@@ -8,6 +8,27 @@ this file is the longer, human-readable version.
 the Android `versionName`, and `scripts/version-sync.test.mjs` fails when
 `public/version.json` or this changelog falls behind it.
 
+## 1.2.0 — 2026-12-29
+
+- **Choose who picks the outfit.** AI settings now has three modes:
+  **Algorithm-led** (the default, and the behaviour of every earlier release),
+  **AI-assisted** (the algorithm starts, Gemini Nano may revise), and
+  **AI-led** (Gemini Nano chooses). The choice is saved on the device and
+  switching it applies to the next recommendation, with no reset.
+- **The AI sees the relevant context, not the whole journal.** It gets the
+  hourly forecast across the selected wear window, the real closet with
+  categories and warmth, the learned summary, and only the journal notes that
+  resemble this air. It is told to treat those as observations, not
+  assumptions.
+- **Felt still has the final check.** Every AI answer is parsed as structured
+  data and validated: no invented pieces, no duplicates, torso, bottoms, and
+  footwear covered, and the shell, head, or hands the conditions call for. A
+  rejected answer, an unavailable model, or an error leaves the algorithm's
+  outfit on screen with a plain explanation.
+- **Honest labelling.** When AI changed or chose the outfit, the card says so
+  and names what changed. When it kept the algorithm's picks, it says that
+  instead. Algorithm-led never claims AI touched the outfit.
+
 ## 1.1.0 — 2026-12-29
 
 - **Journal, with an opt-out.** Every logged outfit still teaches Felt by
