@@ -97,6 +97,47 @@ explicit `.ts` extension (`../felt/notes.ts`); the `@/` alias is Vite-only.
   agree. The app checks that manifest on GitHub at most every twelve hours and
   stores the dismissed version in the Zustand store.
 
+- **Mandatory version bump for every app change.** Any change to shipped app
+  source, UI, behaviour, native Android code/configuration, or shipped assets
+  MUST increment the semantic app version in `package.json` before the change
+  is considered complete, even when the change seems small or is described as
+  a bug fix. Use a patch bump for backward-compatible fixes, a minor bump for
+  backward-compatible features, and a major bump for breaking changes. Do not
+  reuse an already-published version. A documentation-only or CI-only change
+  that cannot affect the app or its packaged assets does not need an app version
+  bump; if it changes release instructions or release automation, update and
+  verify those instructions/automation.
+- **Keep every version surface synchronized.** After changing
+  `package.json`, run `npm run version:sync` and verify the Android
+  `versionName` and monotonically increasing `versionCode` in
+  `android/app/build.gradle`. Update `public/version.json` to the exact same
+  version and current release date, with concise user-facing notes and the
+  correct APK URL and version-specific `releaseUrl`. Add a matching entry at
+  the top of `CHANGELOG.md`. Never leave these files for a later PR.
+- **The GitHub release page is part of every APK release.** When an APK is
+  produced for a new app version, create or update the GitHub Release for the
+  matching tag `vX.Y.Z` at the `releaseUrl` in `public/version.json`.
+  Publish release notes consistent with `CHANGELOG.md` and
+  `public/version.json`, attach the newly built `apk/felt-debug.apk` as a
+  downloadable release asset, and verify the tag, asset, release notes, and
+  manifest URLs all point to that same version. The in-app update prompt links
+  to both `apkUrl` and `releaseUrl`, so a stale or missing release page is a
+  release-blocking defect.
+- **Build and verify before calling a release complete.** Run
+  `npm run android:apk`, copy the generated APK to `apk/felt-debug.apk`,
+  verify its embedded `versionName`/`versionCode`, and record its byte size
+  and SHA-256 in the PR description. Run the version-sync tests plus the
+  relevant app tests, typecheck, lint, and production build. Confirm
+  `package.json`, Android Gradle metadata, `public/version.json`,
+  `CHANGELOG.md`, the GitHub release tag/page, and attached APK asset agree.
+  Do not claim a release is complete if any check or publication step is
+  outstanding.
+- If the credentials, permissions, or environment needed to publish the GitHub
+  Release or upload its APK asset are unavailable, do not silently skip the
+  step or claim success. Clearly mark the release as blocked, state exactly
+  what remains unpublished, and provide the built APK and release notes for
+  an authorized maintainer to publish.
+
 ## Database
 
 - `migrations/*.sql` is the only schema source, auto-applied by both appliers
