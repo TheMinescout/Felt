@@ -7,87 +7,203 @@ import {
   type AdviceReview,
 } from "./prompts.ts";
 import { isNativeApp, nativePlatform } from "../native/platform.ts";
-import { OnDeviceAi, type NativeAi, type NativeAiAvailability } from "../native/ai.ts";
+import {
+  OnDeviceAi,
+  type NativeAi,
+  type NativeAiAvailability,
+  type NativeAiConfig,
+  type NativeAiProbe,
+} from "../native/ai.ts";
 
 /**
  * Capability, not assumption.
  *
- * `status` comes from ML Kit's FeatureStatus: 3 available, 1 downloadable (the
- * model is supported but not installed), 0 unavailable (no suitable AICore on
- * this device). Only `available` is treated as usable.
+ * Felt asks Android for the Gemini Nano 4 Fast client first
+ * (`ModelReleaseStage.PREVIEW` + `ModelPreference.FAST`), because that is the
+ * model an AICore Developer Preview install provides. The stable/default client
+ * is checked separately and reported as its own capability, so a preview model
+ * is never claimed from a different client, and an exception never becomes a
+ * misleading "not installed".
+ *
+ * `status` comes from ML Kit's FeatureStatus: 3 available, 2 downloading,
+ * 1 downloadable (supported but not installed), 0 unavailable (no suitable
+ * AICore on this device). Only `available` is treated as usable.
  */
+export type AiState =
+  | "available"
+  | "downloadable"
+  | "downloading"
+  | "unavailable"
+  | "unsupported"
+  | "error";
+
 export type AiStatus = {
   usable: boolean;
-  state: "available" | "downloadable" | "unavailable" | "unsupported" | "error";
+  state: AiState;
   engine: string | null;
+  /** The configured client that answered; the preview-fast one is first choice. */
+  config: NativeAiConfig | null;
+  /** Active runtime variant reported by the SDK, e.g. `nano-v4-fast`. */
+  model: string | null;
+  /** True only when the PREVIEW + FAST client itself answered available. */
+  previewFast: boolean;
+  /** The stable/default client answered available, as its own capability. */
+  stableAvailable: boolean;
+  /** The model is supported but not downloaded: only a tap starts a download. */
+  canDownload: boolean;
   /** Plain sentence for Settings, always honest about where it would run. */
   reason: string;
   onDevice: boolean;
 };
 
 const ENGINE = "Gemini Nano (Android AICore)";
+const PREVIEW_FAST = "Gemini Nano 4 Fast (preview)";
+
+function stateFromStatus(status: number | undefined): AiState {
+  if (status === 3) return "available";
+  if (status === 2) return "downloading";
+  if (status === 1) return "downloadable";
+  if (status === 0) return "unavailable";
+  return "error";
+}
+
+function probeState(probe: NativeAiProbe | null | undefined): AiState | null {
+  if (!probe) return null;
+  return probe.state ?? stateFromStatus(probe.status);
+}
+
+function unsupportedStatus(reason: string): AiStatus {
+  return {
+    usable: false,
+    state: "unsupported",
+    engine: null,
+    config: null,
+    model: null,
+    previewFast: false,
+    stableAvailable: false,
+    canDownload: false,
+    reason,
+    onDevice: false,
+  };
+}
 
 export function aiStatusFromNative(
   result: NativeAiAvailability | null,
   platform: "android" | "ios" | "web",
 ): AiStatus {
-  if (platform === "web") {
-    return {
-      usable: false,
-      state: "unsupported",
-      engine: null,
-      reason: "On-device AI needs the installed Android app.",
-      onDevice: false,
-    };
-  }
-  if (platform === "ios") {
-    return {
-      usable: false,
-      state: "unsupported",
-      engine: null,
-      reason: "On-device AI is not wired up for iOS yet.",
-      onDevice: false,
-    };
-  }
+  if (platform === "web") return unsupportedStatus("On-device AI needs the installed Android app.");
+  if (platform === "ios") return unsupportedStatus("On-device AI is not wired up for iOS yet.");
   if (!result) {
     return {
       usable: false,
       state: "error",
       engine: null,
+      config: null,
+      model: null,
+      previewFast: false,
+      stableAvailable: false,
+      canDownload: false,
       reason: "The on-device AI check did not answer.",
       onDevice: true,
     };
   }
-  if (result.available) {
+
+  const state = result.state ?? stateFromStatus(result.status);
+  const config = result.config ?? null;
+  const model = result.model ?? null;
+  const previewState = probeState(result.previewFast);
+  const stableState = probeState(result.stable);
+  const stableAvailable = stableState === "available";
+  const canDownload =
+    result.downloadable === true || previewState === "downloadable" || stableState === "downloadable";
+  const common = {
+    config,
+    model,
+    stableAvailable,
+    canDownload,
+    onDevice: true,
+  };
+
+  if (result.available && state === "available") {
+    if (config === "stable-default") {
+      return {
+        ...common,
+        usable: true,
+        state: "available",
+        engine: result.engine ?? ENGINE,
+        previewFast: false,
+        reason:
+          `The stable Gemini Nano model is ready on this device${model ? ` (${model})` : ""}. ` +
+          (previewState === "downloadable"
+            ? "The Gemini Nano 4 Fast preview is not installed; you can download it from Settings."
+            : "The Gemini Nano 4 Fast preview is not available here."),
+      };
+    }
+    if (config === "preview-fast") {
+      return {
+        ...common,
+        usable: true,
+        state: "available",
+        engine: result.engine ?? PREVIEW_FAST,
+        previewFast: true,
+        reason: `Gemini Nano 4 Fast (preview) is ready on this device${model ? ` (${model})` : ""}.`,
+      };
+    }
+    // An older bridge that does not say which client answered: usable, but the
+    // preview model is not claimed on its behalf.
     return {
+      ...common,
       usable: true,
       state: "available",
       engine: result.engine ?? ENGINE,
-      reason: `Available on this device via ${result.engine ?? ENGINE}.`,
-      onDevice: true,
+      previewFast: false,
+      reason: `On-device AI is ready on this device via ${result.engine ?? ENGINE}${model ? ` (${model})` : ""}.`,
     };
   }
-  if (result.status === 1 || result.status === 2) {
+
+  if (state === "downloadable" || state === "downloading") {
+    const label = config === "stable-default" ? ENGINE : PREVIEW_FAST;
     return {
+      ...common,
       usable: false,
-      state: "downloadable",
-      engine: ENGINE,
-      reason: `${ENGINE} can be installed on this device, but is not ready yet.`,
-      onDevice: true,
+      state,
+      engine: label,
+      previewFast: false,
+      canDownload: state === "downloadable",
+      reason:
+        state === "downloading"
+          ? `${label} is downloading on this device. AI stays off until it is ready.`
+          : `${label} is supported on this device but not downloaded yet. Download it from Settings when you want to use it.`,
     };
   }
+
+  if (state === "unavailable") {
+    return {
+      ...common,
+      usable: false,
+      state: "unavailable",
+      engine: null,
+      previewFast: false,
+      reason:
+        result.reason ??
+        `This device does not offer the Gemini Nano 4 Fast preview, and no stable Gemini Nano model is ready.`,
+    };
+  }
+
   return {
+    ...common,
     usable: false,
-    state: "unavailable",
+    state: "error",
     engine: null,
-    reason: result.reason ?? "This device does not offer a suitable on-device model.",
-    onDevice: true,
+    previewFast: false,
+    canDownload: false,
+    reason: result.reason ?? "The on-device AI check failed.",
   };
 }
 
 type Deps = {
   platform: "android" | "ios" | "web";
-  native: Pick<NativeAi, "availability" | "generate"> | null;
+  native: Pick<NativeAi, "availability" | "generate" | "download"> | null;
 };
 
 function deps(): Deps {
@@ -109,11 +225,39 @@ export async function detectOnDeviceAi(overrides?: Partial<Deps>): Promise<AiSta
     return aiStatusFromNative(await native.availability(), platform);
   } catch (error) {
     return {
-      usable: false,
-      state: "error",
-      engine: null,
-      reason: error instanceof Error ? error.message : "The on-device AI check failed.",
+      ...unsupportedStatus(""),
       onDevice: true,
+      state: "error",
+      reason: error instanceof Error ? error.message : "The on-device AI check failed.",
+    };
+  }
+}
+
+/**
+ * Starts the model download the user asked for. Nothing calls this on its own:
+ * a DOWNLOADABLE status only ever offers the action.
+ */
+export async function downloadOnDeviceModel(
+  overrides?: Partial<Pick<Deps, "platform" | "native">>,
+): Promise<{ ok: boolean; reason: string }> {
+  const base = deps();
+  const platform = overrides?.platform ?? base.platform;
+  const native = overrides && "native" in overrides ? overrides.native : base.native;
+  if (platform !== "android" || !native) {
+    return { ok: false, reason: "On-device AI needs the installed Android app." };
+  }
+  if (!native.download) {
+    return { ok: false, reason: "Use the AICore app to download the model on this build." };
+  }
+  try {
+    const result = await native.download();
+    return result.started
+      ? { ok: true, reason: "The download has started. Check again in a moment." }
+      : { ok: false, reason: result.reason ?? "The download did not start." };
+  } catch (error) {
+    return {
+      ok: false,
+      reason: error instanceof Error ? error.message : "The download did not start.",
     };
   }
 }
@@ -124,7 +268,7 @@ export type AiTextResult =
 export type AiDeps = {
   enabled: boolean;
   platform?: "android" | "ios" | "web";
-  native?: Pick<NativeAi, "availability" | "generate"> | null;
+  native?: Pick<NativeAi, "availability" | "generate" | "download"> | null;
 };
 
 async function generate(prompt: string, overrides: AiDeps): Promise<AiTextResult> {
@@ -147,7 +291,12 @@ async function generate(prompt: string, overrides: AiDeps): Promise<AiTextResult
     const { text, engine } = await native.generate({ prompt });
     const clean = text.trim();
     if (!clean) return { ok: false, reason: "The on-device model returned nothing." };
-    return { ok: true, text: clean, engine: engine ?? status.engine ?? ENGINE, onDevice: true };
+    return {
+      ok: true,
+      text: clean,
+      engine: engine ?? status.engine ?? ENGINE,
+      onDevice: true,
+    };
   } catch (error) {
     return {
       ok: false,

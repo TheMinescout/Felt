@@ -2,12 +2,22 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { HourlyPoint, Weather } from "./types.ts";
 import {
+  clampRange,
   defaultWindowAt,
+  defaultRangeAt,
   describeWindow,
+  periodOfRange,
+  rangeBounds,
+  rangeClock,
+  rangeForecast,
+  rangeFromPeriod,
+  rangeIsValid,
+  rangeStateAt,
   weatherForWindow,
   windowBounds,
   windowClock,
   windowForecast,
+  windowOfRange,
   windowSpec,
   windowStateAt,
 } from "./windows.ts";
@@ -216,5 +226,156 @@ describe("weatherForWindow", () => {
     assert.equal(air.tempMinC, 16);
     assert.equal(air.precipChance, 55);
     assert.equal(air.place, "Orlando");
+  });
+});
+
+describe("custom wear range", () => {
+  it("names both ends of the range", () => {
+    assert.equal(rangeClock({ startMin: 8 * 60 + 30, endMin: 18 * 60 }), "8:30 AM – 6:00 PM");
+    assert.equal(rangeClock({ startMin: 7 * 60, endMin: 22 * 60 }), "7:00 AM – 10:00 PM");
+  });
+
+  it("accepts only quarter hours, inside the planning window, with the end after the start", () => {
+    assert.equal(rangeIsValid({ startMin: 8 * 60 + 30, endMin: 18 * 60 }), true);
+    assert.equal(rangeIsValid({ startMin: 21 * 60 + 45, endMin: 22 * 60 }), true);
+    assert.equal(rangeIsValid({ startMin: 8 * 60 + 30, endMin: 8 * 60 + 45 }), true);
+    assert.equal(rangeIsValid({ startMin: 8 * 60 + 30, endMin: 8 * 60 + 30 }), false);
+    assert.equal(rangeIsValid({ startMin: 18 * 60, endMin: 8 * 60 }), false);
+    assert.equal(rangeIsValid({ startMin: 6 * 60, endMin: 18 * 60 }), false);
+    assert.equal(rangeIsValid({ startMin: 8 * 60 + 7, endMin: 18 * 60 }), false);
+    assert.equal(rangeIsValid({ startMin: 20 * 60, endMin: 23 * 60 }), false);
+  });
+
+  it("clamps whatever the control hands over into a usable range", () => {
+    assert.deepEqual(clampRange({ startMin: 8 * 60 + 7, endMin: 18 * 60 + 2 }), {
+      startMin: 8 * 60,
+      endMin: 18 * 60,
+    });
+    assert.deepEqual(clampRange({ startMin: 18 * 60, endMin: 8 * 60 }), {
+      startMin: 18 * 60,
+      endMin: 18 * 60 + 15,
+    });
+    assert.deepEqual(clampRange({ startMin: 6 * 60, endMin: 23 * 60 }), {
+      startMin: 7 * 60,
+      endMin: 22 * 60,
+    });
+  });
+
+  it("defaults to the current period, started at the next quarter hour", () => {
+    assert.deepEqual(defaultRangeAt(at(14, 20)), { startMin: 14 * 60 + 30, endMin: 17 * 60 });
+    assert.deepEqual(defaultRangeAt(at(9, 0)), { startMin: 9 * 60, endMin: 10 * 60 });
+    assert.deepEqual(defaultRangeAt(at(6, 30)), { startMin: 7 * 60, endMin: 10 * 60 });
+    assert.deepEqual(defaultRangeAt(at(19, 5)), { startMin: 19 * 60 + 15, endMin: 22 * 60 });
+    // Right before the window closes there is still a usable quarter hour.
+    assert.deepEqual(defaultRangeAt(at(21, 55)), { startMin: 21 * 60 + 45, endMin: 22 * 60 });
+    // After the planning window the last one is offered, and reads as past.
+    assert.deepEqual(defaultRangeAt(at(23, 0)), { startMin: 17 * 60, endMin: 22 * 60 });
+  });
+
+  it("knows whether a range is running, still ahead, or gone", () => {
+    const range = { startMin: 8 * 60 + 30, endMin: 18 * 60 };
+    assert.equal(rangeStateAt(range, at(7, 0)), "future");
+    assert.equal(rangeStateAt(range, at(8, 29)), "future");
+    assert.equal(rangeStateAt(range, at(8, 30)), "active");
+    assert.equal(rangeStateAt(range, at(17, 59)), "active");
+    assert.equal(rangeStateAt(range, at(18, 0)), "past");
+    assert.equal(rangeStateAt(range, at(20, 0)), "past");
+  });
+
+  it("starts an active range now, a future one at its own start, and has no bounds once past", () => {
+    const range = { startMin: 8 * 60 + 30, endMin: 18 * 60 };
+    const active = rangeBounds(range, at(11, 10));
+    assert.ok(active);
+    assert.equal(active.start.getHours(), 11);
+    assert.equal(active.start.getMinutes(), 10);
+    assert.equal(active.end.getHours(), 18);
+
+    const future = rangeBounds(range, at(7, 0));
+    assert.ok(future);
+    assert.equal(future.start.getHours(), 8);
+    assert.equal(future.start.getMinutes(), 30);
+    assert.equal(future.end.getHours(), 18);
+
+    assert.equal(rangeBounds({ startMin: 8 * 60, endMin: 10 * 60 }, at(12)), null);
+  });
+
+  it("maps a range to the named period it matches or sits in", () => {
+    assert.equal(windowOfRange(rangeFromPeriod("afternoon")), "afternoon");
+    assert.equal(windowOfRange({ startMin: 8 * 60 + 30, endMin: 18 * 60 }), null);
+    assert.equal(periodOfRange({ startMin: 8 * 60, endMin: 12 * 60 }), "midday");
+    assert.equal(periodOfRange({ startMin: 13 * 60, endMin: 16 * 60 }), "afternoon");
+    assert.equal(periodOfRange({ startMin: 17 * 60, endMin: 22 * 60 }), "evening");
+  });
+});
+
+describe("rangeForecast", () => {
+  const weather = day((hour) => 10 + hour * 0.5);
+
+  it("judges every hour of the selected interval, not one timestamp", () => {
+    const forecast = rangeForecast(weather, { startMin: 8 * 60 + 30, endMin: 18 * 60 }, at(7));
+    assert.ok(forecast);
+    assert.equal(forecast.state, "future");
+    assert.equal(forecast.hours, 10, "08:00 through 17:00");
+    assert.equal(forecast.tempLowC, 14);
+    assert.equal(forecast.tempHighC, 18.5);
+    assert.equal(forecast.feelsLowC, 13);
+    assert.equal(forecast.precipChance, 55);
+    assert.equal(forecast.precipMm, 2);
+    assert.equal(forecast.windKmh, 24);
+    assert.equal(forecast.gustKmh, 38);
+    assert.equal(forecast.humidity, 60);
+    assert.equal(forecast.label, "8:30 AM – 6:00 PM");
+  });
+
+  it("drops the hours already behind an active range", () => {
+    const forecast = rangeForecast(weather, { startMin: 13 * 60, endMin: 17 * 60 }, at(14, 20));
+    assert.ok(forecast);
+    assert.equal(forecast.state, "active");
+    assert.equal(forecast.startISO, at(14, 20).toISOString());
+    assert.equal(forecast.hours, 3);
+  });
+
+  it("uses a future range's whole span and nothing for a past one", () => {
+    const future = rangeForecast(weather, { startMin: 19 * 60, endMin: 22 * 60 }, at(9));
+    assert.ok(future);
+    assert.equal(future.state, "future");
+    assert.equal(future.hours, 3);
+    assert.equal(rangeForecast(weather, { startMin: 8 * 60, endMin: 10 * 60 }, at(11)), null);
+  });
+
+  it("finds the hours by instant, so a daylight-saving day keeps the range honest", () => {
+    const springForward = at(7, 0, 8, 2, 2026);
+    const dst: Weather = {
+      ...weather,
+      hourly: [
+        point(springForward, 8),
+        point(at(8, 0, 8, 2, 2026), 10),
+        point(at(9, 0, 8, 2, 2026), 12),
+      ],
+    };
+    const forecast = rangeForecast(dst, { startMin: 7 * 60, endMin: 10 * 60 }, at(6, 0, 8, 2, 2026));
+    assert.ok(forecast);
+    assert.equal(forecast.hours, 3);
+    const realHours =
+      (new Date(forecast.endISO).getTime() - new Date(forecast.startISO).getTime()) / 3_600_000;
+    assert.equal(realHours, 3, "06:00 local is a future range, so it keeps its full wall-clock span");
+  });
+
+  it("describes a custom range with its own clock, not a named period", () => {
+    const forecast = rangeForecast(weather, { startMin: 8 * 60 + 30, endMin: 18 * 60 }, at(7));
+    assert.ok(forecast);
+    assert.match(describeWindow(forecast, "imperial", at(7)), /^8:30 AM–6:00 PM · /);
+  });
+
+  it("feeds the deterministic algorithm the range's own means and extremes", () => {
+    const forecast = rangeForecast(weather, { startMin: 8 * 60 + 30, endMin: 18 * 60 }, at(7));
+    assert.ok(forecast);
+    const air = weatherForWindow(weather, forecast);
+    assert.equal(air.tempC, 16.25);
+    assert.equal(air.feelsC, 15.25);
+    assert.equal(air.tempMinC, 14);
+    assert.equal(air.tempMaxC, 18.5);
+    assert.equal(air.precipChance, 55);
+    assert.equal(air.windKmh, 24);
   });
 });

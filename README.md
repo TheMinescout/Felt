@@ -21,10 +21,13 @@ suggestion is better.
 - **Reminders** — a morning nudge to log what you have on and an evening one to
   rate how it felt, both at times you set. They arrive as notifications when the
   app is closed, and as an in-app bell when a tab is open.
-- **Weather windows** — all day, morning, midday, afternoon, and evening come
-  from the hourly forecast, and follow your local clock: the active window is
-  judged from now to its end, future windows use their full span, and a window
-  that has passed says so instead of showing stale hours.
+- **Wear-time range** — pick any start and end between 7:00 AM and 10:00 PM on
+  a two-handle slider, in quarter hours, and see it written out
+  (`8:30 AM – 6:00 PM`). The hours of the whole interval are judged together —
+  feels-like temperature, chance and amount of rain, wind and gusts, humidity,
+  and the worst sky. The active interval starts now, a future one keeps its
+  full span, and one that has passed says so. Morning, midday, afternoon,
+  evening, and all day are still one tap away as shortcuts.
 - **Advice** — ranks past outings by how close their weather was to today's
   (temperature, wind, humidity, UV, rain), weights them by how comfortable you
   felt and how far off your preferred feel they landed, then proposes a starting
@@ -88,6 +91,46 @@ AICore, reached through ML Kit's GenAI Prompt API (`android/app/src/main/java/ap
 There is no cloud call, no API key, and no fallback to a server. If the device
 answers "unavailable" (which is normal for many phones), Felt says why and keeps
 using the keyword path.
+
+### Gemini Nano 4 Fast and model selection
+
+Gemini Nano 4 Fast is a preview model. Google's model-selection guide describes
+it as the client configured with `ModelReleaseStage.PREVIEW` and
+`ModelPreference.FAST`; the no-argument `Generation.INSTANCE.getClient()` targets
+the stable/full default instead. Felt therefore builds both clients explicitly:
+
+| Felt asks for        | ML Kit configuration          | What it means                                |
+| -------------------- | ----------------------------- | -------------------------------------------- |
+| `preview-fast` first | `PREVIEW` + `FAST`            | Gemini Nano 4 Fast, the AICore preview model |
+| `stable-default`     | `STABLE` + `FULL` (the default) | the production Gemini Nano model             |
+
+`availability` calls `checkStatus()` on the preview-fast client and, separately,
+on the stable one. The answer says which client replied, and the SDK's own
+`getBaseModelName()` value (for example `nano-v4-fast`) is shown in Settings.
+A preview model is never claimed from the stable client, and an exception is
+reported as a check failure, not as "not installed".
+
+Settings reports the status it actually got:
+
+- **Ready** — the configured client answers `AVAILABLE`.
+- **Supported, not downloaded** — `DOWNLOADABLE`. Felt does not download by
+  itself; the sheet offers a **Download the on-device model** button, which calls
+  the ML Kit download.
+- **Downloading** — `DOWNLOADING`; AI stays off until it finishes.
+- **Not available** — `UNAVAILABLE` for both clients.
+- **The check did not finish** — the bridge or AICore threw. The message is shown
+  as-is; the deterministic path keeps working.
+
+Requirements: an Android device with AICore, the ML Kit GenAI Prompt API
+(`com.google.mlkit:genai-prompt`), and — for Gemini Nano 4 Fast — the device must
+be enrolled in the AICore Developer Preview, as listed in Google's
+[select a model](https://developers.google.com/ml-kit/genai/prompt/android/select-model)
+guide. `nano-v4-fast` is the base model name the SDK reports for that variant.
+
+The plugin's status logic is covered by `src/lib/ai/ondevice.test.ts`: status
+mapping, preview-fast availability, stable fallback, downloadable/downloading,
+and error reporting. Those tests use an injected bridge; they do not prove that a
+particular phone downloads or runs the model.
 
 When a model is available, AI does two narrow things:
 

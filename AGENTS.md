@@ -49,10 +49,18 @@ explicit `.ts` extension (`../felt/notes.ts`); the `@/` alias is Vite-only.
 - On-device AI: `android/app/src/main/java/app/felt/journal/OnDeviceAiPlugin.java`
   wraps ML Kit's GenAI Prompt API (`com.google.mlkit:genai-prompt`, Gemini Nano
   through AICore) and is registered in `MainActivity` before the WebView loads.
-  `src/lib/ai/ondevice.ts` is the only caller; availability is decided by the
-  device (`FeatureStatus`), and the deterministic path is used otherwise. This is
-  the only native dependency that is not a Capacitor plugin; it makes no network
-  call and needs no key.
+  It builds two clients explicitly: PREVIEW + FAST first (`ModelReleaseStage` /
+  `ModelPreference`, the documented Gemini Nano 4 Fast configuration, whose
+  `getBaseModelName()` is `nano-v4-fast`), then STABLE + FULL. Never replace the
+  configured client with the no-argument `Generation.INSTANCE.getClient()`: that
+  is the stable default and cannot stand in for an installed preview model.
+  `availability` reports the status of both probes plus the base model name; a
+  throw is `state: "error"`, not `UNAVAILABLE`. `src/lib/ai/ondevice.ts` is the
+  only caller and maps those states (`src/lib/ai/ondevice.test.ts` covers the
+  mapping, stable fallback, download states, and errors); the deterministic path
+  is used when AI is unusable. This is the only native dependency that is not a
+  Capacitor plugin; it makes no network call and needs no key, and the model
+  download is only ever started by the Settings button.
 - Icons and splash are generated, not hand-drawn: `scripts/icon-render.mjs` holds
   the mark, `make-icons.mjs` writes `public/`, `make-android-icons.mjs` writes
   `android/.../res/`. Touch the renderer, then re-run both.
@@ -77,8 +85,11 @@ explicit `.ts` extension (`../felt/notes.ts`); the `@/` alias is Vite-only.
   `src/lib/ai/*` — prompt text, response parsing, and the injectable
   on-device bridge, so the fallbacks are tested without a model or a device.
 - `src/lib/felt/windows.ts` — wall-clock windows (7–10, 10–12, 12–17, 17–22, all
-  day 7–22). Active windows start at the current time, future ones use their full
-  span, past ones return `null`. Hourly points are matched by absolute instant
+  day 7–22) and custom `WearRange`s (quarter hours inside 7–22). Active windows
+  start at the current time, future ones use their full span, past ones return
+  `null`. `forecastOverSpan` is the one aggregation for both; the UI's slider and
+  the named-period chips both produce a `WearRange`, and `windowOfRange` decides
+  which chip looks selected. Hourly points are matched by absolute instant
   (`timeformat=unixtime` from Open-Meteo), which is what keeps DST correct.
 - `package.json` is the version source: `vite.config*.ts` injects it as
   `__APP_VERSION__`, `npm run version:sync` writes the Android versionName, and

@@ -2,19 +2,29 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { recommend, summarize } from "@/lib/felt/recommend";
 import { useFelt } from "@/lib/felt/store";
-import { FEELS, type FeelTarget, type Period } from "@/lib/felt/types";
+import { FEELS, type FeelTarget } from "@/lib/felt/types";
 import { formatShortDay, formatTemp, formatWind, localDate } from "@/lib/felt/units";
-import { defaultWindowAt, windowForecast, weatherForWindow } from "@/lib/felt/windows";
+import {
+  defaultRangeAt,
+  periodOfRange,
+  rangeClock,
+  rangeForecast,
+  rangeFromPeriod,
+  weatherForWindow,
+  windowOfRange,
+  type WearRange,
+} from "@/lib/felt/windows";
 import { learningOutings } from "@/lib/felt/learning";
 import { useAir } from "./air";
 import { AdviceReviewCard } from "./advice-review";
 import { useClientNow, useWindowNow } from "./now";
+import { WearRangePicker } from "./range-picker";
 import {
   CitySearch,
   QuietAction,
   WeatherFacts,
   WindowPicker,
-  WindowSummary,
+  WearSummary,
 } from "./weather-panel";
 import { ChoiceRow, Panel } from "./ui";
 
@@ -27,10 +37,11 @@ const CONFIDENCE: Record<"early" | "fair" | "solid", string> = {
 export function Advise() {
   const now = useClientNow();
   const clock = useWindowNow();
-  const clockPeriod = clock ? defaultWindowAt(clock) : "all-day";
-  const [period, setPeriod] = useState<Period | null>(null);
+  const [chosen, setChosen] = useState<WearRange | null>(null);
   const [searching, setSearching] = useState(false);
-  const activePeriod = period ?? clockPeriod;
+  const range = chosen ?? (clock ? defaultRangeAt(clock) : rangeFromPeriod("all-day"));
+  // `recommend()` keys a little of its wording on the nearest named period.
+  const activePeriod = windowOfRange(range) ?? periodOfRange(range);
   const units = useFelt((s) => s.units);
   const feel = useFelt((s) => s.feelTarget);
   const setFeel = useFelt((s) => s.setFeelTarget);
@@ -39,8 +50,8 @@ export function Advise() {
   const weather = useFelt((s) => s.lastWeather);
   const air = useAir();
   const summary = summarize(garments, outings, units);
-  const forecast = weather && clock ? windowForecast(weather, activePeriod, clock) : null;
-  // Advice is judged on the hours still ahead in the chosen window.
+  const forecast = weather && clock ? rangeForecast(weather, range, clock) : null;
+  // Advice is judged on the hours still ahead in the chosen range.
   const windowAir = weather && forecast ? weatherForWindow(weather, forecast) : weather;
   const advice = windowAir
     ? recommend({ garments, outings, weather: windowAir, feel, units, period: activePeriod })
@@ -66,12 +77,23 @@ export function Advise() {
           onChange={setFeel}
         />
 
-        <WindowPicker value={activePeriod} onChange={setPeriod} now={clock} disablePast />
+        <div className="space-y-3">
+          <WearRangePicker value={range} onChange={setChosen} now={clock} />
+          <WindowPicker
+            value={windowOfRange(range)}
+            onChange={(period) => setChosen(rangeFromPeriod(period))}
+            now={clock}
+            disablePast
+          />
+          <p className="text-xs text-subtle">
+            Drag both handles, or keep it simple with a part of the day.
+          </p>
+        </div>
 
         {weather ? (
           <Panel className="space-y-4">
             <WeatherFacts weather={weather} units={units} now={now} />
-            <WindowSummary weather={weather} period={activePeriod} units={units} now={clock} />
+            <WearSummary weather={weather} range={range} units={units} now={clock} />
             {todayIso && weatherDay && weatherDay !== todayIso ? (
               <p className="text-sm text-muted">
                 This reading is from {formatShortDay(weatherDay)}, not today.
@@ -144,7 +166,7 @@ export function Advise() {
             <AdviceReviewCard
               advice={advice}
               feel={feel}
-              period={activePeriod}
+              period={windowOfRange(range) ?? rangeClock(range)}
               weatherLine={`${formatTemp(windowAir?.tempC ?? null, units)}, ${formatWind(windowAir?.windKmh ?? null, units)}, ${windowAir?.condition ?? "Unknown"}`}
               learnedDays={learned.filter((outing) => outing.comfort).length}
               excludedDays={outings.length - learned.length}

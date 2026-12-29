@@ -4,12 +4,17 @@ import { useFelt } from "@/lib/felt/store";
 import type { Period, Units, Weather } from "@/lib/felt/types";
 import {
   WINDOWS,
-  defaultWindowAt,
+  defaultRangeAt,
   describeWindow,
+  rangeClock,
+  rangeForecast,
+  rangeFromPeriod,
+  rangeStateAt,
   windowClock,
-  windowForecast,
+  windowOfRange,
   windowSpec,
   windowStateAt,
+  type WearRange,
 } from "@/lib/felt/windows";
 import {
   formatClock,
@@ -39,6 +44,7 @@ import {
 import { readingAge } from "@/lib/felt/freshness";
 import { useAir } from "./air";
 import { useWindowNow } from "./now";
+import { WearRangePicker } from "./range-picker";
 import { Field, Panel, controlClass } from "./ui";
 
 function sourceLabel(weather: Weather): string {
@@ -224,8 +230,9 @@ export function CitySearch({ busy, onPick }: { busy: boolean; onPick: (hit: Plac
 }
 
 /**
- * Parts of the day, tied to the clock. A window that has ended cannot be shown
- * as upcoming weather, so it is disabled and marked rather than offered.
+ * Parts of the day, as shortcuts for the range. A window that has ended cannot
+ * be shown as upcoming weather, so it is disabled and marked rather than
+ * offered; the custom range stays the primary control above them.
  */
 export function WindowPicker({
   value,
@@ -233,7 +240,7 @@ export function WindowPicker({
   now,
   disablePast = false,
 }: {
-  value: Period;
+  value: Period | null;
   onChange: (period: Period) => void;
   now: Date | null;
   disablePast?: boolean;
@@ -272,34 +279,35 @@ export function WindowPicker({
   );
 }
 
-/** What the remaining hours of a window actually hold. */
-export function WindowSummary({
+/** What the remaining hours of the chosen range actually hold. */
+export function WearSummary({
   weather,
-  period,
+  range,
   units,
   now,
   className,
 }: {
   weather: Weather;
-  period: Period;
+  range: WearRange;
   units: Units;
   now: Date | null;
   className?: string;
 }) {
   if (!now) return null;
-  const spec = windowSpec(period);
-  const forecast = windowForecast(weather, period, now);
-  if (windowStateAt(period, now) === "past") {
+  const forecast = rangeForecast(weather, range, now);
+  const named = windowOfRange(range);
+  const name = named ? windowSpec(named).label : rangeClock(range);
+  if (rangeStateAt(range, now) === "past") {
     return (
       <p className={`text-sm text-subtle ${className ?? ""}`}>
-        {spec.label} ({windowClock(spec)}) has passed. Pick what is still ahead.
+        {named ? `${name} (${rangeClock(range)})` : name} has passed. Pick what is still ahead.
       </p>
     );
   }
   if (!forecast) {
     return (
       <p className={`text-sm text-subtle ${className ?? ""}`}>
-        {`No hourly forecast for ${spec.label.toLowerCase()}. Refresh the air for hour-by-hour detail.`}
+        {`No hourly forecast for ${named ? name.toLowerCase() : rangeClock(range)}. Refresh the air for hour-by-hour detail.`}
       </p>
     );
   }
@@ -321,8 +329,8 @@ export function WindowSummary({
 
 export function WeatherPanel({ now = null }: { now?: Date | null }) {
   const clock = useWindowNow();
-  const [windowChoice, setWindowChoice] = useState<Period | null>(null);
-  const activeWindow = windowChoice ?? (clock ? defaultWindowAt(clock) : "all-day");
+  const [range, setRange] = useState<WearRange | null>(null);
+  const activeRange = range ?? (clock ? defaultRangeAt(clock) : rangeFromPeriod("all-day"));
   const units = useFelt((s) => s.units);
   const weather = useFelt((s) => s.lastWeather);
   const setLastWeather = useFelt((s) => s.setLastWeather);
@@ -367,9 +375,15 @@ export function WeatherPanel({ now = null }: { now?: Date | null }) {
       ) : null}
 
       {mode === "view" && weather ? (
-        <div className="mt-4 space-y-2 border-t border-line pt-3">
-          <WindowPicker value={activeWindow} onChange={setWindowChoice} now={clock} disablePast />
-          <WindowSummary weather={weather} period={activeWindow} units={units} now={clock} />
+        <div className="mt-4 space-y-3 border-t border-line pt-3">
+          <WearRangePicker value={activeRange} onChange={setRange} now={clock} />
+          <WindowPicker
+            value={windowOfRange(activeRange)}
+            onChange={(period) => setRange(rangeFromPeriod(period))}
+            now={clock}
+            disablePast
+          />
+          <WearSummary weather={weather} range={activeRange} units={units} now={clock} />
         </div>
       ) : null}
 
