@@ -4,6 +4,10 @@ An outfit-and-weather journal. Felt looks at the air outside, suggests what to
 wear from your own closet, and remembers how each day actually felt so the next
 suggestion is better.
 
+[Click here to see current issue ideas](https://github.com/TheMinescout/Felt/issues/15)
+
+[Click here to see current to-do items](https://github.com/TheMinescout/Felt/issues/12)
+
 ## What it does
 
 - **Today** — live weather for your location (Open-Meteo forecast + BigDataCloud
